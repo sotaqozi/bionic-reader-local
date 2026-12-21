@@ -1,0 +1,23 @@
+# --- Already installed in the parent venv (..\Scripts) ---
+# torch
+# kokoro>=0.9.4
+# faster-whisper>=1.1
+# soundfile
+# numpy
+
+# --- Lightweight dependencies added for the web app ---
+fastapi
+uvicorn
+python-multipart
+ebooklib
+beautifulsoup4
+chromadb
+requests
+
+# --- PDF ingestion (layout, tables, LaTeX formulas, figures) ---
+# Models (~1.3 GB, CPU): ..\Scripts\docling-tools.exe models download layout tableformer code_formula
+docling>=2.50
+pypdfium2
+# Optional OCR for scanned PDFs (BIONIC_PDF_OCR=1, or automatic when a PDF has no text layer)
+rapidocr
+onnxruntime

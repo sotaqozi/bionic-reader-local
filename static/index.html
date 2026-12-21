@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bionic Reader</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2323272e'/%3E%3Ctext x='16' y='23' font-family='Segoe UI,sans-serif' font-size='20' font-weight='700' text-anchor='middle' fill='%23f1f5f9'%3EB%3Ctspan fill='%23f59e0b'%3E.%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<!-- KaTeX: vendored copy first (works offline); the CDN is only a fallback. -->
+<link rel="stylesheet" href="/static/vendor/katex/katex.min.css"
+      onerror="this.onerror=null; this.href='https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css'">
+<script src="/static/vendor/katex/katex.min.js"
+        onerror="const s = document.createElement('script');
+                 s.src = 'https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js';
+                 s.onload = () => window.renderMath && renderMath(document.body);
+                 document.head.appendChild(s);"></script>
+<style>
+  :root {
+    --bg: #1b1f25;
+    --panel: #20242b;
+    --reader: #23272e;
+    --text: #b8c0cc;
+    --anchor: #f1f5f9;
+    --punct: #f59e0b;
+    --active: #3b82f6;
+    --muted: #7c8696;
+    --line: #2f3540;
+    --radius: 10px;
+    color-scheme: dark;  /* native audio controls, dropdowns and scrollbars follow the theme */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { background: #2c323c; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #353c48; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--active); border-color: var(--active); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #2f6fd8; }
+  select, input[type=text], textarea { background: #2a2f38; border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px; }
+  label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+  select { min-width: 0; text-overflow: ellipsis; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #3a414d; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------- Layout ---------- */
+  header { position: relative; z-index: 30; display: flex; flex-wrap: wrap; gap: 8px 14px;
+    align-items: center; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; color: var(--anchor); letter-spacing: .3px; white-space: nowrap; }
+  header h1 b { color: var(--punct); }
+  header .spacer { flex: 1; }
+  .group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #bookSel { width: 220px; }
+  #chapterSel { width: 280px; }
+  .nav button { padding: 6px 10px; }
+  .pop { position: relative; }
+  #viewPanel { position: absolute; right: 0; top: calc(100% + 8px); width: 260px; padding: 12px 14px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); display: grid; gap: 12px; z-index: 40; }
+  #viewPanel label { display: grid; grid-template-columns: 64px 1fr 34px; align-items: center; }
+  #viewPanel output { color: var(--anchor); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  #viewPanel input[type=range] { width: 100%; }
+
+  main { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+  #readerWrap { flex: 1; min-width: 0; overflow-y: auto; scroll-behavior: smooth; background: var(--reader); }
+  #reader { max-width: 680px; margin: 0 auto; padding: 40px 24px 40vh; line-height: 1.9;
+    font-size: 19px; color: var(--text); }
+  #reader h2 { color: var(--anchor); font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 28px; }
+  #reader p { margin: 0 0 1.25em; }
+  #reader b { color: var(--anchor); font-weight: 700; }
+  #reader .punct { color: var(--punct); font-weight: 700; }
+  #reader .w { border-radius: 6px; padding: 1px 0; transition: background-color .12s, color .12s; }
+  #reader.timed .w { cursor: pointer; }
+  #reader.timed .w:hover { background: rgba(59,130,246,.18); }
+  #reader .w.active { background: var(--active); color: #fff; padding: 1px 4px; margin: 0 -4px;
+    box-shadow: 0 0 0 2px rgba(59,130,246,.35); }
+  #reader .w.active b { color: #fff; }
+  #reader .w.read, #reader .w.read b { color: #8f98a6; }
+  /* PDF content: headings, formulas, figures, tables, code */
+  #reader h3.sub, #reader h4.sub, #reader h5.sub, #reader h6.sub { color: var(--anchor); font-size: 1.12em;
+    line-height: 1.4; margin: 1.6em 0 .6em; font-weight: 600; }
+  #reader ul, #reader ol { margin: 0 0 1.25em; padding-left: 1.4em; }
+  #reader li { margin: .2em 0; }
+  .tex { color: #e2e8f0; }
+  .tex:not(.katex-done) { font-family: Consolas, monospace; font-size: .9em; color: #fbbf24; }
+  .math-block { margin: .4em 0 1.3em; overflow-x: auto; overflow-y: hidden; text-align: center; }
+  .tex.display { display: block; }
+  .tex-missing { color: var(--muted); font-size: .85em; font-style: italic; margin: 0 0 1.25em; }
+  #reader figure { margin: .6em 0 1.6em; text-align: center; }
+  #reader figure img { max-width: 100%; border-radius: 8px; background: #fff; padding: 6px; }
+  #reader figcaption { font-size: .8em; color: var(--muted); margin-top: 4px; }
+  #reader .table-wrap { overflow-x: auto; margin: 0 0 1.4em; }
+  #reader table { border-collapse: collapse; font-size: .88em; line-height: 1.5; margin: 0 auto; }
+  #reader th, #reader td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
+  #reader th { background: #2a2f38; }
+  #reader code, .msg code { font-family: Consolas, monospace; font-size: .88em; background: #2a2f38;
+    border-radius: 4px; padding: 1px 5px; color: #e2e8f0; }
+  #reader pre.code { background: #1a1d23; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+    overflow-x: auto; line-height: 1.5; font-size: .82em; margin: 0 0 1.4em; }
+  #reader pre.code code { background: none; padding: 0; }
+  .empty { text-align: center; color: var(--muted); padding-top: 18vh; line-height: 1.7; }
+  .empty strong { color: var(--anchor); }
+
+  /* ---------- Companion drawer ---------- */
+  #drawer { flex: none; width: 380px; border-left: 1px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; transition: margin-right .2s, visibility .2s; }
+  #drawer.closed { margin-right: -381px; visibility: hidden; }  /* hidden: no tabbing into a closed drawer */
+  @media (max-width: 1100px) {  /* keep the header on one row on ~1024 px screens */
+    #bookSel { width: 180px; }
+    #chapterSel { width: 230px; }
+  }
+  @media (max-width: 900px) {  /* narrow windows: the drawer floats over the text instead of squeezing it */
+    #drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100vw); z-index: 25;
+      box-shadow: -12px 0 32px rgba(0,0,0,.45); }
+    #reader { padding: 28px 18px 40vh; }
+    #bookSel { width: 160px; }
+    #chapterSel { width: 200px; }
+  }
+  @media (max-width: 600px) {  /* phones: two compact header rows, player stacked */
+    header { padding: 8px 10px; gap: 8px; }
+    header h1, header .spacer { display: none; }
+    header > .group:first-of-type { flex: 1 1 100%; }
+    #bookSel { flex: 1; width: auto; }
+    .nav { flex: 1; }
+    #chapterSel { flex: 1; width: auto; }
+    footer { padding: 8px 10px; gap: 8px 12px; }
+    .player { flex: 1 1 100%; flex-wrap: wrap; gap: 6px 12px; }
+    footer audio { flex: 1 1 100%; }
+    #rate { width: 110px; }
+    #voice { max-width: 150px; }
+    #jobText { max-width: 100%; }
+  }
+  #drawer .head { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #drawer .head h3 { margin: 0 0 8px; font-size: 15px; color: var(--anchor); }
+  .modeStatus { font-size: 12px; color: #cbd5e1; margin-top: 6px; min-height: 1.4em; }
+  .wall { font-size: 12px; color: var(--punct); margin-top: 6px; line-height: 1.45; }
+  .modes { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .modes button { flex: 1; border: 0; border-radius: 0; font-size: 12.5px; line-height: 1.25; padding: 6px 4px; background: transparent; }
+  .modes button + button { border-left: 1px solid var(--line); }
+  .modes button.on { background: var(--active); color: #fff; }
+  #msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { background: #1e40af; color: #f8fafc; align-self: flex-end; max-width: 88%; }
+  .msg.assistant { background: #313844; color: #f1f5f9; border: 1px solid #3d4554; }
+  .msg.pending { color: #cbd5e1; font-style: italic; }
+  .msg.error { background: #3b1d1d; color: #fecaca; border: 1px solid #7f1d1d; }
+  .msg.system { color: #94a3b8; font-size: 12px; background: transparent; padding: 2px 0; }
+  .msg .src { display: block; margin-top: 6px; font-size: 11px; color: #94a3b8; }
+  .msg .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
+  .msg details.reasoning { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: #262b33;
+    border: 1px dashed #4b5563; font-size: 12.5px; color: #cbd5e1; white-space: normal; }
+  .msg details.reasoning summary { cursor: pointer; color: #94a3b8; font-weight: 600; }
+  .msg details.reasoning .body { white-space: pre-wrap; margin-top: 6px; max-height: 320px; overflow-y: auto; }
+  #chatForm { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  #chatForm button { align-self: flex-end; height: 40px; }
+  #chatInput { flex: 1; resize: none; height: 40px; max-height: 140px; line-height: 1.4; color: #f1f5f9;
+    background: #2a2f38; caret-color: #f1f5f9; }
+  #chatInput::placeholder { color: #94a3b8; opacity: 1; }
+  #chatInput:focus { outline: none; border-color: var(--active); }
+
+  /* ---------- Audio bar ---------- */
+  footer { z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 18px;
+    align-items: center; padding: 8px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+  .player { flex: 1 1 520px; display: flex; align-items: center; gap: 14px; min-width: 0; }
+  footer audio { flex: 1; min-width: 180px; height: 36px; }
+  #rateVal { width: 42px; text-align: right; color: var(--anchor); font-variant-numeric: tabular-nums; }
+  #genBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+  #voice { max-width: 190px; }
+  #voice optgroup { color: #94a3b8; font-style: normal; }
+  #voice option { color: #f1f5f9; background: #2a2f38; }
+  #genBox input[type=number] { width: 64px; background: #2a2f38; border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
+  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fee2e2; }
+  button.danger:hover:not(:disabled) { background: #991b1b; }
+  .bar { width: 120px; height: 6px; background: #2a2f38; border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--active); transition: width .3s; }
+  #jobText { color: #cbd5e1; min-width: 110px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev { display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font-size: 11px;
+    font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+  .dev.cuda { background: #14532d; color: #bbf7d0; border: 1px solid #16a34a; }
+  .dev.cpu { background: #3f3f46; color: #e4e4e7; border: 1px solid #71717a; }
+  .hidden { display: none !important; }
+  #toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 50;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .toast { background: #3a2a14; color: #fde68a; border: 1px solid #a16207; padding: 8px 14px; border-radius: 8px;
+    font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: min(560px, 92vw); }
+</style>
+</head>
+<body>
+<header>
+  <h1>B<b>i</b>onic Reader</h1>
+  <div class="group">
+    <select id="bookSel" title="Library" aria-label="Book"><option value="">— Library —</option></select>
+    <button id="uploadBtn" title="Add a .txt, .epub or .pdf (PDFs keep formulas, tables and figures)">+ Add book</button>
+    <input id="fileInput" type="file" accept=".txt,.epub,.pdf" class="hidden">
+  </div>
+  <div class="group nav">
+    <button id="prevBtn" title="Previous chapter ( [ )" aria-label="Previous chapter">‹</button>
+    <select id="chapterSel" title="Chapter" aria-label="Chapter"></select>
+    <button id="nextBtn" title="Next chapter ( ] )" aria-label="Next chapter">›</button>
+  </div>
+  <span class="spacer"></span>
+  <div class="pop">
+    <button id="viewBtn" title="Text display: fixation and size" aria-expanded="false" aria-controls="viewPanel">Aa</button>
+    <div id="viewPanel" class="hidden" role="dialog" aria-label="Text display">
+      <label title="How much of each word is bolded">Fixation
+        <input id="fixation" type="range" min="0.2" max="0.7" step="0.05" value="0.4"><output id="fixVal">0.40</output>
+      </label>
+      <label title="Text size">Size
+        <input id="fontSize" type="range" min="15" max="26" step="1" value="19"><output id="sizeVal">19</output>
+      </label>
+    </div>
+  </div>
+  <button id="drawerBtn" aria-controls="drawer">Companion ⇥</button>
+</header>
+
+<main>
+  <div id="readerWrap">
+    <article id="reader">
+      <div class="empty">
+        <p><strong>Add a .txt, .epub or .pdf</strong> to start reading.</p>
+        <p>Generate narration per chapter, then click any word to jump the audio there.</p>
+        <p style="font-size:13px">Shortcuts: <b>Space</b> play/pause · <b>← →</b> ±5 s · <b>[ ]</b> chapters</p>
+      </div>
+    </article>
+  </div>
+
+  <aside id="drawer" class="closed">
+    <div class="head">
+      <h3>Book companion</h3>
+      <div class="modes">
+        <button type="button" data-mode="strict" class="on" title="Answers only from chapters you've read">Strict recap</button>
+        <button type="button" data-mode="discussion" title="Themes & symbolism, never future plot">Literary discussion</button>
+        <button type="button" data-mode="tutor" title="Step-by-step explanations of concepts and math, with visible reasoning">Study tutor</button>
+      </div>
+      <div class="modeStatus" id="modeStatus" aria-live="polite"></div>
+      <div class="wall" id="wallText">🔒 Spoiler wall: no book open</div>
+    </div>
+    <div id="msgs"></div>
+    <form id="chatForm">
+      <textarea id="chatInput" placeholder="Who is…? What happened to…?" ></textarea>
+      <button type="submit" class="primary" id="sendBtn">Ask</button>
+    </form>
+  </aside>
+</main>
+
+<footer>
+  <div class="player">
+    <audio id="audio" controls preload="auto"></audio>
+    <label>Speed <input id="rate" type="range" min="0.8" max="1.75" step="0.05" value="1"><span id="rateVal">1.00×</span></label>
+    <label title="Highlight the spoken word and keep it in view"><input id="follow" type="checkbox" checked> Follow</label>
+  </div>
+  <div id="genBox">
+    <label>Voice
+      <select id="voice" title="Narrator voice (language follows the voice)">
+        <optgroup label="British English">
+          <option value="bm_george" selected>George (male)</option>
+          <option value="bm_daniel">Daniel (male)</option>
+          <option value="bm_fable">Fable (male)</option>
+          <option value="bm_lewis">Lewis (male)</option>
+          <option value="bf_emma">Emma (female)</option>
+          <option value="bf_alice">Alice (female)</option>
+          <option value="bf_isabella">Isabella (female)</option>
+          <option value="bf_lily">Lily (female)</option>
+        </optgroup>
+        <optgroup label="American English">
+          <option value="af_heart">Heart (female)</option>
+          <option value="af_bella">Bella (female)</option>
+          <option value="af_nicole">Nicole (female)</option>
+          <option value="af_alloy">Alloy (female)</option>
+          <option value="af_nova">Nova (female)</option>
+          <option value="am_michael">Michael (male)</option>
+          <option value="am_adam">Adam (male)</option>
+          <option value="am_fenrir">Fenrir (male)</option>
+          <option value="am_onyx">Onyx (male)</option>
+          <option value="am_puck">Puck (male)</option>
+        </optgroup>
+      </select>
+    </label>
+    <label>Pace <input id="ttsSpeed" type="number" min="0.5" max="2" step="0.05" value="1.15"></label>
+    <button type="button" id="genBtn" class="primary">Generate narration</button>
+    <button type="button" id="cancelBtn" class="danger hidden">Cancel</button>
+    <div class="bar hidden" id="jobBarWrap"><div id="jobBar"></div></div>
+    <span id="jobText"></span>
+  </div>
+</footer>
+
+<div id="toasts" aria-live="polite"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const state = {
+  book: null,          // book detail
+  chapter: 1,
+  timings: null,       // [[start, end], ...] indexed by data-i
+  spans: [],
+  activeIdx: -1,
+  mode: "strict",
+  history: [],         // [{role, content, chapter}] — chapter guards against spoilers
+  job: null,           // {id, bookId, ch, label} of the active narration job
+  pollTimer: null,
+  pollFailures: 0,
+  userScrollUntil: 0,
+  indexReady: false,
+  chapterToken: 0,     // newest openChapter call; older responses are dropped
+  ticking: false,      // one requestAnimationFrame loop at a time
+};
+const CHAT_TIMEOUT_MS = 120000;   // server gives Ollama 90 s; this is the outer guard
+const TUTOR_TIMEOUT_MS = 270000;  // tutor reasons first: server allows 240 s
+const MODE_TEXT = {
+  strict: "Strict recap: answers only from passages you've read.",
+  discussion: "Literary discussion: themes & symbolism, never future plot.",
+  tutor: "Study tutor: plain-language explanations, analogies and numbered steps (reasons first, slower).",
+};
+const audio = $("#audio");
+const reader = $("#reader");
+const readerWrap = $("#readerWrap");
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem("bionic." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => localStorage.setItem("bionic." + k, JSON.stringify(v)),
+};
+
+function toast(msg, ms = 3500) {
+  const box = $("#toasts");
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg; box.appendChild(t);
+  while (box.children.length > 3) box.firstChild.remove();  // stack, never overlap
+  setTimeout(() => t.remove(), ms);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let detail = r.statusText;
+    try { detail = (await r.json()).detail || detail; } catch {}
+    throw new Error(detail);
+  }
+  return r.json();
+}
+
+/* ---------------- Library ---------------- */
+async function loadLibrary(selectId) {
+  const books = await api("/api/books");
+  const sel = $("#bookSel");
+  sel.innerHTML = '<option value="">— Library —</option>' +
+    books.map(b => `<option value="${b.book_id}">${escapeHtml(b.title)} (${b.chapters} ch)</option>`).join("");
+  const id = selectId || store.get("lastBook", "");
+  if (id && books.some(b => b.book_id === id)) { sel.value = id; await openBook(id); }
+}
+
+async function openBook(bookId) {
+  if (!bookId) return;
+  state.book = await api(`/api/books/${bookId}`);
+  $("#bookSel").value = bookId;
+  store.set("lastBook", bookId);
+  state.history = [];
+  $("#msgs").innerHTML = "";
+  renderChapterOptions();
+  const ch = store.get("chapter." + bookId, 1);
+  await openChapter(Math.min(ch, state.book.chapter_list.length));
+  watchIndex();
+}
+
+function renderChapterOptions() {
+  $("#chapterSel").innerHTML = state.book.chapter_list.map(c =>
+    `<option value="${c.chapter_num}">${c.audio ? "♪ " : ""}${escapeHtml(c.label || c.title)}</option>`).join("");
+}
+
+function currentChapterInfo() {
+  return state.book?.chapter_list.find(c => c.chapter_num === state.chapter);
+}
+
+async function fetchChapter(num) {
+  return api(`/api/books/${state.book.book_id}/chapters/${num}?fixation=${$("#fixation").value}`);
+}
+
+function renderChapterHtml(data) {
+  reader.innerHTML = `<h2>${escapeHtml(data.title)}</h2>` + data.html;
+  renderMath(reader);
+  state.spans = Array.from(reader.querySelectorAll(".w"));
+  state.activeIdx = -1;
+  reader.classList.toggle("timed", !!data.timings);
+}
+
+async function openChapter(num) {
+  if (!state.book) return;
+  const token = ++state.chapterToken;
+  saveAudioPos();
+  state.chapter = num;
+  // Going back: forget chat turns from further on so they can't leak spoilers.
+  state.history = state.history.filter(t => t.chapter <= num);
+  $("#chapterSel").value = String(num);
+  store.set("chapter." + state.book.book_id, num);
+  updateWall();
+  $("#prevBtn").disabled = num <= 1;
+  $("#nextBtn").disabled = num >= state.book.chapter_list.length;
+  const data = await fetchChapter(num);
+  if (token !== state.chapterToken) return;  // the reader already moved on (fast [ ] presses)
+  state.timings = data.timings;
+  renderChapterHtml(data);
+  if (data.audio_url) {
+    audio.src = data.audio_url + "?v=" + encodeURIComponent(data.voice + data.speed);
+    audio.playbackRate = parseFloat($("#rate").value);
+    const pos = store.get(`pos.${state.book.book_id}.${num}`, 0);
+    audio.addEventListener("loadedmetadata", () => { if (pos) audio.currentTime = pos; }, { once: true });
+  } else {
+    audio.removeAttribute("src"); audio.load();
+  }
+  state.chapterAudio = data.audio_url
+    ? `${data.voice} · ${data.speed}${data.whisper_device ? ` · aligned on ${data.whisper_device}` : ""}` : null;
+  renderGenBox();
+  readerWrap.scrollTo({ top: 0, behavior: "instant" });  // "auto" would inherit the smooth scroll
+  if (!audio.paused) tick();
+}
+
+// Fixation changes only re-bold the text: audio and scroll position stay put.
+async function rerenderChapter() {
+  if (!state.book) return;
+  const token = ++state.chapterToken;
+  const frac = readerWrap.scrollTop / Math.max(1, readerWrap.scrollHeight);
+  const data = await fetchChapter(state.chapter);
+  if (token !== state.chapterToken) return;
+  renderChapterHtml(data);
+  readerWrap.scrollTo({ top: frac * readerWrap.scrollHeight, behavior: "instant" });
+  if (state.timings && $("#follow").checked) setActive(findWord(audio.currentTime));
+}
+
+function saveAudioPos() {
+  if (state.book && audio.src && audio.currentTime > 0)
+    store.set(`pos.${state.book.book_id}.${state.chapter}`, audio.currentTime);
+}
+
+/* ---------------- Audio generation ---------------- */
+// The footer always reflects one of: an active job, this chapter's cached audio, or nothing.
+function renderGenBox(job) {
+  const gen = $("#genBtn"), cancel = $("#cancelBtn");
+  if (state.job) {
+    const j = job || {};
+    const pct = Math.round((j.progress || 0) * 100);
+    const where = state.job.bookId === state.book?.book_id && state.job.ch === state.chapter ? "" : `${state.job.label}: `;
+    let text = j.state === "queued" ? (j.stage && j.stage !== "queued" ? j.stage : "queued (another narration is running)")
+             : j.state === "cancelling" ? "cancelling…"
+             : `${j.stage || "starting"} ${pct}%`;
+    if (j.idle_s > 120 && j.state === "running") text += ` · no progress for ${Math.round(j.idle_s)} s`;
+    // Badge the device actually in use, parsed from stages like "Whisper (cuda) · aligning".
+    const dev = (j.stage || "").match(/\((cuda|cpu)\)/);
+    $("#jobText").innerHTML = (dev ? `<span class="dev ${dev[1]}">${dev[1]}</span>` : "") +
+      escapeHtml(where + text + (j.elapsed_s ? ` · ${Math.round(j.elapsed_s)} s` : ""));
+    $("#jobBar").style.width = pct + "%";
+    $("#jobBarWrap").classList.remove("hidden");
+    gen.classList.add("hidden");
+    cancel.classList.remove("hidden");
+    cancel.disabled = j.state === "cancelling";
+    return;
+  }
+  const silent = state.book && currentChapterInfo()?.words === 0;  // only tables / figures / formulas
+  gen.classList.remove("hidden");
+  gen.disabled = !state.book || silent;
+  cancel.classList.add("hidden");
+  gen.textContent = state.chapterAudio ? "Regenerate" : "Generate narration";
+  $("#jobText").textContent = state.chapterAudio
+    || (silent ? "nothing to narrate in this section" : state.book ? "no audio yet" : "");
+  $("#jobBarWrap").classList.add("hidden");
+}
+
+function finishJob(message) {
+  clearInterval(state.pollTimer);
+  state.job = null;
+  state.pollFailures = 0;
+  renderGenBox();
+  if (message) { toast(message, 8000); $("#jobText").textContent = message.split(":")[0]; }
+}
+
+function langForVoice(v) { return v.startsWith("a") ? "a" : "b"; }
+
+async function generateAudio() {
+  if (!state.book) return toast("Open a book first.");
+  if (state.job) return toast("A narration job is already running. Cancel it first.");
+  const ch = state.chapter, bookId = state.book.book_id;
+  const voice = $("#voice").value;
+  // Kokoro language follows the voice: bm_/bf_ = British ("b"), am_/af_ = American ("a").
+  const body = { voice, lang_code: langForVoice(voice), speed: parseFloat($("#ttsSpeed").value), force: !!state.timings };
+  $("#genBtn").disabled = true;
+  try {
+    const job = await api(`/api/books/${bookId}/chapters/${ch}/audio`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    startPolling(job);
+  } catch (e) {
+    toast("Could not start narration: " + e.message, 6000);
+    renderGenBox();
+  }
+}
+
+const CANCEL_UNLOCK_MS = 6000;  // server force-cancels after 5 s; this is the client-side backstop
+
+async function cancelAudio() {
+  if (!state.job) return;
+  const id = state.job.id;
+  $("#cancelBtn").disabled = true;
+  state.job.cancelAt = Date.now();
+  try {
+    const job = await api(`/api/jobs/${id}/cancel`, { method: "POST" });
+    if (job.state === "cancelled") { finishJob(); toast("Narration cancelled."); }
+    else renderGenBox(job);
+  } catch (e) {
+    finishJob("Cancel failed: " + e.message);   // job is gone server-side; reset the UI
+  }
+  // Never leave the button locked: unlock even if the server is slow to confirm.
+  setTimeout(() => {
+    if (state.job && state.job.id === id) { finishJob(); toast("Narration cancelled."); }
+  }, CANCEL_UNLOCK_MS);
+}
+
+function startPolling(job) {
+  state.job = { id: job.job_id, bookId: job.book_id, ch: job.chapter_num, label: job.label || `section ${job.chapter_num}` };
+  state.pollFailures = 0;
+  renderGenBox(job);
+  clearInterval(state.pollTimer);
+  state.pollTimer = setInterval(pollJob, 1000);
+}
+
+async function pollJob() {
+  if (!state.job) return clearInterval(state.pollTimer);
+  const { id, bookId, ch } = state.job;
+  let job;
+  try {
+    job = await api(`/api/jobs/${id}`);
+    state.pollFailures = 0;
+  } catch (e) {
+    // Server restarted or unreachable: give up after a few tries instead of hanging.
+    if (++state.pollFailures >= 5) finishJob("Lost track of the narration job: " + e.message);
+    return;
+  }
+  if (!state.job || state.job.id !== id) return;
+  if (job.state === "done") {
+    finishJob();
+    if (state.book && state.book.book_id === bookId) {
+      state.book = await api(`/api/books/${bookId}`);
+      renderChapterOptions();
+      $("#chapterSel").value = String(state.chapter);
+      if (state.chapter === ch) await openChapter(ch);
+    }
+    toast(`Narration ready: ${job.label}`);
+  } else if (job.state === "error") {
+    finishJob("Narration failed: " + job.error);
+  } else if (job.state === "cancelled") {
+    finishJob();
+    toast("Narration cancelled.");
+  } else if (job.state === "cancelling" && state.job.cancelAt && Date.now() - state.job.cancelAt > CANCEL_UNLOCK_MS) {
+    finishJob();
+    toast("Narration cancelled.");
+  } else {
+    renderGenBox(job);
+  }
+}
+
+async function resumeActiveJob() {
+  try {
+    const jobs = await api("/api/jobs");
+    if (jobs.length && !state.job) startPolling(jobs[0]);
+  } catch {}
+}
+
+/* ---------------- Word sync ---------------- */
+function findWord(t) {
+  const tm = state.timings;
+  if (!tm || !tm.length || t < tm[0][0]) return -1;
+  let lo = 0, hi = tm.length - 1;
+  while (lo < hi) {                       // last word whose start <= t
+    const mid = (lo + hi + 1) >> 1;
+    if (tm[mid][0] <= t) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+function setActive(idx) {
+  if (idx === state.activeIdx) return;
+  const prev = state.spans[state.activeIdx];
+  if (prev) { prev.classList.remove("active"); }
+  // mark words before the current one as already read (subtle dim)
+  if (idx > state.activeIdx && state.activeIdx >= 0) {
+    for (let i = Math.max(0, state.activeIdx); i < idx; i++) state.spans[i]?.classList.add("read");
+  } else {
+    state.spans.forEach((s, i) => s.classList.toggle("read", i < idx));
+  }
+  state.activeIdx = idx;
+  const el = state.spans[idx];
+  if (!el) return;
+  el.classList.add("active");
+  if (Date.now() > state.userScrollUntil) {
+    const r = el.getBoundingClientRect(), box = readerWrap.getBoundingClientRect();
+    const rel = r.top - box.top;
+    if (rel < box.height * 0.2 || rel > box.height * 0.6) {
+      readerWrap.scrollTo({ top: readerWrap.scrollTop + rel - box.height * 0.35, behavior: "smooth" });
+    }
+  }
+}
+
+// Follow off = the highlight pill and the page stay exactly where they are.
+// Turning Follow back on jumps both straight to the word being spoken.
+function syncWord() {
+  if (state.timings && $("#follow").checked) setActive(findWord(audio.currentTime));
+}
+function tick() {  // safe to call any time: never starts a second animation loop
+  syncWord();
+  if (audio.paused || state.ticking) return;
+  state.ticking = true;
+  const loop = () => {
+    syncWord();
+    if (audio.paused) { state.ticking = false; return; }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+audio.addEventListener("play", tick);
+$("#follow").addEventListener("change", () => {
+  store.set("follow", $("#follow").checked);
+  if ($("#follow").checked) { state.userScrollUntil = 0; tick(); }
+  // Stop any smooth scroll Follow had already started, so the page stays put.
+  else readerWrap.scrollTo({ top: readerWrap.scrollTop, behavior: "instant" });
+});
+audio.addEventListener("seeked", tick);
+audio.addEventListener("timeupdate", () => { if (audio.paused) tick(); });
+audio.addEventListener("pause", saveAudioPos);
+audio.addEventListener("ended", () => {
+  saveAudioPos();
+  if (state.book && state.chapter < state.book.chapter_list.length) toast("Chapter finished — press ] for the next one.");
+});
+
+reader.addEventListener("click", (e) => {
+  const w = e.target.closest(".w");
+  if (!w || !state.timings) return;
+  const i = parseInt(w.dataset.i, 10);
+  const t = state.timings[i];
+  if (!t) return;
+  audio.currentTime = t[0];
+  state.userScrollUntil = 0;
+  audio.play();
+});
+["wheel", "touchmove"].forEach(ev => readerWrap.addEventListener(ev, () => { state.userScrollUntil = Date.now() + 4000; }, { passive: true }));
+
+/* ---------------- Companion ---------------- */
+// Describes the wall in the book's own reading order. Internally the filter is
+// chapter_num <= state.chapter, i.e. this section plus any front matter before it.
+function wallDescription() {
+  const c = currentChapterInfo();
+  if (!c) return "";
+  if (c.reading_num) {
+    const total = state.book.reading_total;
+    return c.reading_num === 1
+      ? `Chapter 1 only (“${c.title}”) — nothing from Chapter 2 onwards`
+      : `Chapters 1–${c.reading_num} of ${total} — up to “${c.title}”, nothing after`;
+  }
+  return `${c.matter === "back" ? "Back" : "Front"} matter (“${c.title}”) — no chapters after it`;
+}
+
+function updateWall() {
+  $("#wallText").textContent = state.book ? `🔒 Spoiler wall: ${wallDescription()}` : "🔒 Spoiler wall: no book open";
+}
+
+function setModeStatus() { $("#modeStatus").textContent = MODE_TEXT[state.mode]; }
+
+/* ---------------- Math ---------------- */
+// Server-rendered reader HTML and chat answers mark LaTeX as <span class="tex">;
+// KaTeX replaces each one in place (raw LaTeX stays visible if KaTeX is missing).
+function renderMath(root) {
+  if (!window.katex) return;
+  root.querySelectorAll(".tex:not(.katex-done)").forEach(el => {
+    const tex = el.textContent;
+    try {
+      katex.render(tex, el, { displayMode: el.classList.contains("display"), throwOnError: false });
+      el.classList.add("katex-done");
+      el.title = tex;
+    } catch { /* leave the raw LaTeX */ }
+  });
+}
+// $$…$$, \[…\], \(…\) and $…$ (hugging its content, so "$5 or $10" stays text).
+const MATH_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<![\\$\w])\$(?=[^\s$])(?:\\.|[^$\\\n])+?(?<=[^\s\\])\$(?![\w$]))/;
+function renderRich(text) {
+  const parts = String(text).replace(/\n*(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])\n*/g, "$1").split(MATH_RE);
+  return parts.map((part, i) => {
+    if (i % 2) {
+      const display = part.startsWith("$$") || part.startsWith("\\[");
+      const tex = part.startsWith("$$") ? part.slice(2, -2) : part.startsWith("$") ? part.slice(1, -1) : part.slice(2, -2);
+      return `<span class="tex${display ? " display" : ""}">${escapeHtml(tex.trim())}</span>`;
+    }
+    return escapeHtml(part)
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/^#{1,4}\s+(.+)$/gm, "<b>$1</b>");
+  }).join("");
+}
+
+function addMsg(role, text, sources, reasoning) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  if (role === "assistant") {
+    div.innerHTML = renderRich(text);
+    if (reasoning && reasoning.trim()) {
+      const d = document.createElement("details");
+      d.className = "reasoning";
+      d.innerHTML = `<summary>Reasoning (${reasoning.trim().split(/\s+/).length} words), click to expand</summary>` +
+                    `<div class="body">${renderRich(reasoning.trim())}</div>`;
+      div.prepend(d);
+    }
+    renderMath(div);
+  } else {
+    div.textContent = text;
+  }
+  if (sources && sources.length) {
+    const s = document.createElement("span");
+    s.className = "src";
+    s.textContent = "Sources: " + [...new Set(sources.map(x => x.label || "section " + x.chapter_num))].join(" · ");
+    div.appendChild(s);
+  }
+  $("#msgs").appendChild(div);
+  $("#msgs").scrollTop = $("#msgs").scrollHeight;
+  return div;
+}
+
+let indexTimer = null;
+async function watchIndex() {
+  clearInterval(indexTimer);
+  const bookId = state.book.book_id;
+  const check = async () => {
+    try {
+      const st = await api(`/api/books/${bookId}/index`);
+      if (st.state === "ready") {
+        clearInterval(indexTimer); state.indexReady = true;
+        $("#sendBtn").disabled = !!state.chatPending; return true;
+      }
+      state.indexReady = false;
+      $("#sendBtn").disabled = true;
+      if (st.state === "error") { clearInterval(indexTimer); addMsg("system", "Indexing failed: " + st.error); }
+      else $("#wallText").textContent = `Indexing book for the companion… ${st.done || 0}/${st.total || "?"}`;
+    } catch {}
+    return false;
+  };
+  if (!(await check())) indexTimer = setInterval(async () => { if (await check()) updateWall(); }, 1500);
+}
+
+$("#chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("#chatInput").value.trim();
+  if (!q || !state.book || state.chatPending) return;
+  // Snapshot everything now: switching mode/chapter mid-request must not affect it.
+  const req = { book_id: state.book.book_id, current_chapter: state.chapter, question: q,
+                mode: state.mode, history: state.history.filter(t => t.chapter <= state.chapter) };
+  $("#chatInput").value = "";
+  addMsg("user", q);
+  const tutor = req.mode === "tutor";
+  const waitText = tutor ? "Reasoning step by step…" : "Thinking…";
+  const pending = addMsg("assistant pending", waitText);
+  const t0 = Date.now();
+  const ticker = setInterval(() => { pending.textContent = `${waitText} ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+  const ctrl = new AbortController();
+  const limitMs = tutor ? TUTOR_TIMEOUT_MS : CHAT_TIMEOUT_MS;
+  const timer = setTimeout(() => ctrl.abort(), limitMs);
+  state.chatPending = true;
+  $("#sendBtn").disabled = true;
+  try {
+    const res = await api("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req), signal: ctrl.signal });
+    pending.remove();
+    if (state.book?.book_id !== req.book_id) return;  // another book was opened meanwhile
+    addMsg("assistant", res.answer, res.sources, res.reasoning);
+    state.history.push({ role: "user", content: q, chapter: req.current_chapter },
+                       { role: "assistant", content: res.answer, chapter: req.current_chapter });
+    state.history = state.history.slice(-8);
+  } catch (err) {
+    pending.remove();
+    const msg = err.name === "AbortError"
+      ? `No answer after ${limitMs / 1000} s. Ollama may be stuck or still loading; try again.`
+      : err.message;
+    addMsg("assistant error", "⚠ " + msg);
+  } finally {
+    clearInterval(ticker); clearTimeout(timer);
+    state.chatPending = false;
+    $("#sendBtn").disabled = !state.indexReady;
+    autoGrow();
+  }
+});
+$("#chatInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#chatForm").requestSubmit(); }
+});
+function autoGrow() {
+  const t = $("#chatInput");
+  t.style.height = "auto";
+  t.style.height = Math.min(140, Math.max(40, t.scrollHeight + 2)) + "px";
+}
+$("#chatInput").addEventListener("input", autoGrow);
+// Mode switches only change the next question's mode and the one status line;
+// they never touch the chat log, an in-flight answer or a narration job.
+document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", (e) => {
+  e.preventDefault();
+  document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x === b));
+  state.mode = b.dataset.mode;
+  store.set("mode", state.mode);
+  setModeStatus();
+}));
+
+/* ---------------- Controls ---------------- */
+// Selects give focus back to the page, so Space / [ ] shortcuts keep working.
+$("#bookSel").addEventListener("change", (e) => { e.target.blur(); openBook(e.target.value).catch(err => toast(err.message)); });
+$("#chapterSel").addEventListener("change", (e) => { e.target.blur(); openChapter(parseInt(e.target.value, 10)); });
+$("#prevBtn").addEventListener("click", () => state.chapter > 1 && openChapter(state.chapter - 1));
+$("#nextBtn").addEventListener("click", () => state.book && state.chapter < state.book.chapter_list.length && openChapter(state.chapter + 1));
+$("#genBtn").addEventListener("click", generateAudio);
+$("#cancelBtn").addEventListener("click", cancelAudio);
+$("#drawerBtn").addEventListener("click", () => {
+  const closed = $("#drawer").classList.toggle("closed");
+  store.set("drawerOpen", !closed);
+  if (!closed) setTimeout(() => $("#chatInput").focus(), 50);
+});
+// "Aa" popover: fixation + text size. Closes on outside click or Esc.
+function setViewPanel(open) {
+  $("#viewPanel").classList.toggle("hidden", !open);
+  $("#viewBtn").setAttribute("aria-expanded", String(open));
+}
+$("#viewBtn").addEventListener("click", (e) => { e.stopPropagation(); setViewPanel($("#viewPanel").classList.contains("hidden")); });
+document.addEventListener("click", (e) => { if (!e.target.closest(".pop")) setViewPanel(false); });
+$("#uploadBtn").addEventListener("click", () => $("#fileInput").click());
+$("#fileInput").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  const isPdf = f.name.toLowerCase().endsWith(".pdf");
+  $("#uploadBtn").disabled = true; $("#uploadBtn").textContent = "Parsing…";
+  const t0 = Date.now();
+  // docling reads layout, tables and formulas on the CPU: long PDFs take minutes.
+  const ticker = isPdf ? setInterval(() => {
+    $("#uploadBtn").textContent = `Parsing PDF… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000) : null;
+  try {
+    const b = await api("/api/books", { method: "POST", body: fd });
+    if (isPdf) toast(`Parsed “${b.title}” into ${b.chapters} sections in ${Math.round((Date.now() - t0) / 1000)} s.`);
+    store.set("chapter." + b.book_id, store.get("chapter." + b.book_id, 1));
+    await loadLibrary(b.book_id);
+  } catch (err) { toast(err.message, 6000); }
+  finally { clearInterval(ticker); $("#uploadBtn").disabled = false; $("#uploadBtn").textContent = "+ Add book"; e.target.value = ""; }
+});
+
+const rate = $("#rate");
+rate.value = store.get("rate", 1);
+const applyRate = () => { audio.playbackRate = parseFloat(rate.value); $("#rateVal").textContent = parseFloat(rate.value).toFixed(2) + "×"; store.set("rate", rate.value); };
+rate.addEventListener("input", applyRate); applyRate();
+
+const fixation = $("#fixation");
+fixation.value = store.get("fixation", 0.4);
+let fixTimer;
+$("#fixVal").textContent = parseFloat(fixation.value).toFixed(2);
+fixation.addEventListener("input", () => {
+  store.set("fixation", fixation.value);
+  $("#fixVal").textContent = parseFloat(fixation.value).toFixed(2);
+  clearTimeout(fixTimer);
+  fixTimer = setTimeout(rerenderChapter, 250);
+});
+
+const fontSize = $("#fontSize");
+fontSize.value = store.get("fontSize", 19);
+const applyFont = () => { reader.style.fontSize = fontSize.value + "px"; $("#sizeVal").textContent = fontSize.value; store.set("fontSize", fontSize.value); };
+fontSize.addEventListener("input", applyFont); applyFont();
+
+{
+  const saved = store.get("voice", "bm_george");
+  $("#voice").value = [...$("#voice").options].some(o => o.value === saved) ? saved : "bm_george";
+}
+$("#ttsSpeed").value = store.get("ttsSpeed", 1.15);
+$("#voice").addEventListener("change", () => store.set("voice", $("#voice").value));
+$("#ttsSpeed").addEventListener("change", () => store.set("ttsSpeed", $("#ttsSpeed").value));
+if (store.get("drawerOpen", false)) $("#drawer").classList.remove("closed");
+$("#follow").checked = store.get("follow", true);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { setViewPanel(false); return; }
+  // Space must not re-press a focused button (e.g. Regenerate) or flip a checkbox: it means play/pause.
+  const spaceTarget = e.target.closest("button, input[type=range], input[type=checkbox]");
+  if (e.code === "Space" && spaceTarget && !e.target.closest("#drawer, #viewPanel")) {
+    e.preventDefault(); spaceTarget.blur();
+    if (audio.src) audio.paused ? audio.play() : audio.pause();
+    return;
+  }
+  if (e.target.closest("input, textarea, select, audio, button")) return;
+  if (e.code === "Space") { e.preventDefault(); if (audio.src) audio.paused ? audio.play() : audio.pause(); }
+  else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 5;
+  else if (e.key === "ArrowLeft" && audio.src) audio.currentTime = Math.max(0, audio.currentTime - 5);
+  else if (e.key === "]") $("#nextBtn").click();
+  else if (e.key === "[") $("#prevBtn").click();
+});
+window.addEventListener("beforeunload", saveAudioPos);
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+state.mode = ["strict", "discussion", "tutor"].includes(store.get("mode", "strict")) ? store.get("mode", "strict") : "strict";
+document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
+setModeStatus();
+renderGenBox();
+
+loadLibrary()
+  .catch(err => toast("Could not load library: " + err.message))
+  .then(resumeActiveJob)
+  .then(() => api("/api/health"))
+  .then(h => {
+    if (!h) return;
+    if (!h.ollama.online) addMsg("system", "Ollama is not reachable at localhost:11434. The companion needs the Ollama app (or `ollama serve`).");
+    else if (!h.ollama.models.some(m => m.startsWith(h.default_model))) addMsg("system", `Model ${h.default_model} not found. Run: ollama pull ${h.default_model}`);
+  }).catch(() => {});
+</script>
+</body>
+</html>

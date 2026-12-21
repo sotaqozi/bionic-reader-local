@@ -1,0 +1,18 @@
+# Local data: parsed books, narration/figure cache, vector index
+books/
+cache/
+chroma_db/
+
+# Python
+__pycache__/
+*.pyc
+
+# Secrets and local tool config
+.env
+.mcp.json
+
+# Generated audio
+*.wav
+
+# Scratch notebook (outputs contain local paths)
+biomic reading.ipynb
