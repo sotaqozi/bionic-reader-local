@@ -4,28 +4,51 @@ A local, offline-capable reader for ADHD-friendly **Bionic Reading**, with
 word-synced neural narration (Kokoro + Faster-Whisper) and a **spoiler-free**
 book companion (ChromaDB + Ollama).
 
-## Start
+![Reading Anna Karenina: bionic text with the spoken word highlighted, companion chat open](docs/screenshot.png)
 
-From this folder, using the Python virtual environment one level up (`..\Scripts`):
+Everything runs on your own machine: no accounts, no cloud APIs. Built and tested on Windows 11
+with Python 3.12 and a 4 GB GPU; the commands below are PowerShell.
+
+## Install
 
 ```powershell
-..\Scripts\uvicorn.exe app:app --reload
+git clone https://github.com/sotaqozi/bionic-reader-local.git
+cd bionic-reader-local
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
+Optional: Whisper aligns words much faster on an NVIDIA GPU. Install the CUDA 12 runtime libraries
+into the venv (see **Devices** under Notes):
+
+```powershell
+pip install nvidia-cublas-cu12 nvidia-cuda-runtime-cu12
+```
 
 PDFs are parsed by [docling](https://github.com/docling-project/docling) on the CPU. Fetch its
 models once (about 1.3 GB), after which PDF parsing works offline:
 
 ```powershell
-..\Scripts\docling-tools.exe models download layout tableformer code_formula
+docling-tools models download layout tableformer code_formula
 ```
 
-For the companion, Ollama must be running with the model pulled:
+For the companion, install [Ollama](https://ollama.com), keep it running and pull the model:
 
 ```powershell
 ollama pull qwen3:4b
 ```
+
+Kokoro voices and the Whisper `base.en` model download from Hugging Face on first use, then work
+offline.
+
+## Start
+
+```powershell
+uvicorn app:app
+```
+
+Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
 
 ## Using it
 
@@ -85,11 +108,11 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
 
 - **4 GB VRAM**: only audio stages that really run on CUDA claim the GPU (see VRAM priority below).
   CPU stages never block chat and never evict Ollama.
-- **Devices**: Kokoro follows PyTorch (this venv has the CPU build, `torch 2.8.0+cpu`, so it runs
-  on the CPU). Whisper runs on CUDA (`float16`) whenever the CUDA 12 runtime can be found;
+- **Devices**: Kokoro follows PyTorch (the default Windows wheel is the CPU build, so it runs on
+  the CPU). Whisper runs on CUDA (`float16`) whenever the CUDA 12 runtime can be found;
   `gpu.py` registers these folders at startup:
   1. `site-packages\nvidia\*\bin` from `nvidia-cublas-cu12` / `nvidia-cuda-runtime-cu12`
-     (`..\Scripts\pip.exe install nvidia-cublas-cu12 nvidia-cuda-runtime-cu12`),
+     (`pip install nvidia-cublas-cu12 nvidia-cuda-runtime-cu12`),
   2. any folders in `$env:BIONIC_CUDA_DLL_DIRS`,
   3. otherwise Ollama's own copy, `%LOCALAPPDATA%\Programs\Ollama\lib\ollama\cuda_v12`.
   cuDNN comes bundled with CTranslate2. Without any of these, Whisper runs on CPU `int8`.
