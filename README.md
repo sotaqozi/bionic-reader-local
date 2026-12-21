@@ -141,3 +141,8 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
   and anything before it.
 - Other settings: `$env:OLLAMA_MODEL` (default `qwen3:4b`), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
+
+## License
+
+MIT, see [LICENSE](LICENSE). KaTeX in `static/vendor/katex` is MIT-licensed by its authors
+(see its own `LICENSE`).
