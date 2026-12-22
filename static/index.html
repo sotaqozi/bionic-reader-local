@@ -14,101 +14,290 @@
                  s.onload = () => window.renderMath && renderMath(document.body);
                  document.head.appendChild(s);"></script>
 <style>
+  /* ---------- Tokens ----------
+     Chrome is quiet slate; reading marks (punctuation, pacer, speed pivot) share one
+     lamp amber; interactive controls share one blue. Page colours live on #readerWrap. */
   :root {
-    --bg: #1b1f25;
-    --panel: #20242b;
-    --reader: #23272e;
-    --text: #b8c0cc;
-    --anchor: #f1f5f9;
-    --punct: #f59e0b;
-    --active: #3b82f6;
-    --muted: #7c8696;
-    --line: #2f3540;
+    --bg: #12151a;
+    --panel: #171b21;
+    --raised: #1e232b;
+    --field: #232932;
+    --line: #2a313c;
+    --ui: #c9d0da;
+    --strong: #f2f4f7;
+    --muted: #8d97a6;
+    --accent: #4f8cff;
+    --accent-ink: #ffffff;
+    --lamp: #f2a93b;
+    --ok: #4ade80;
+    --bad: #f87171;
     --radius: 10px;
     color-scheme: dark;  /* native audio controls, dropdowns and scrollbars follow the theme */
   }
+  /* Page themes (on #stage). Light pages also serve as coloured overlays for dyslexic readers. */
+  #stage, #stage[data-page="night"] { --page: #1b1f26; --ink: #b8c0cc; --ink-strong: #f3f5f8; --ink-soft: #8f98a6;
+    --mark: #f2a93b; --hi: #4f8cff; --hi-ink: #fff; --hover: rgba(79,140,255,.18); --dim: rgba(13,16,21,.72); --rule: #2c333e; --code: #262c35; }
+  #stage[data-page="dusk"] { --page: #26231f; --ink: #c9c0b2; --ink-strong: #f7efe2; --ink-soft: #978e81;
+    --mark: #f0a34a; --hi: #d9822b; --hi-ink: #1d140a; --hover: rgba(240,163,74,.18); --dim: rgba(22,19,16,.72); --rule: #3a352f; --code: #312d28; }
+  #stage[data-page="sepia"] { --page: #f1e6d0; --ink: #5b4a35; --ink-strong: #21180d; --ink-soft: #8d7b63;
+    --mark: #b4600b; --hi: #2f6bd8; --hi-ink: #fff; --hover: rgba(47,107,216,.14); --dim: rgba(241,230,208,.78); --rule: #dccdb0; --code: #e6d8bc; color-scheme: light; }
+  #stage[data-page="paper"] { --page: #fbfbf9; --ink: #4b5563; --ink-strong: #0f172a; --ink-soft: #8a93a1;
+    --mark: #c2410c; --hi: #2563eb; --hi-ink: #fff; --hover: rgba(37,99,235,.12); --dim: rgba(251,251,249,.8); --rule: #e3e5e8; --code: #eef0f3; color-scheme: light; }
+  #stage[data-page="mist"] { --page: #dde8f3; --ink: #3b4a5c; --ink-strong: #0b1726; --ink-soft: #6f8196;
+    --mark: #b45309; --hi: #1d4ed8; --hi-ink: #fff; --hover: rgba(29,78,216,.12); --dim: rgba(221,232,243,.8); --rule: #c5d3e2; --code: #cfdcea; color-scheme: light; }
+  #stage[data-page="mint"] { --page: #dcefe2; --ink: #39503f; --ink-strong: #0c1f12; --ink-soft: #6c8572;
+    --mark: #b45309; --hi: #15803d; --hi-ink: #fff; --hover: rgba(21,128,61,.12); --dim: rgba(220,239,226,.8); --rule: #c2dccb; --code: #cbe5d3; color-scheme: light; }
+
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ui);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px; }
   body { display: flex; flex-direction: column; overflow: hidden; }
   button, select, input, textarea { font: inherit; color: inherit; }
-  button { background: #2c323c; border: 1px solid var(--line); border-radius: 8px;
-    padding: 6px 12px; cursor: pointer; }
-  button:hover:not(:disabled) { background: #353c48; }
+  button { background: var(--raised); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; line-height: 1.3; }
+  button:hover:not(:disabled) { background: #262c36; border-color: #36404d; }
   button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--active); border-color: var(--active); color: #fff; }
-  button.primary:hover:not(:disabled) { background: #2f6fd8; }
-  select, input[type=text], textarea { background: #2a2f38; border: 1px solid var(--line);
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #3f7bf0; border-color: #3f7bf0; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  button.ghost:hover:not(:disabled) { background: var(--raised); color: var(--ui); border-color: transparent; }
+  button.danger { background: #5c1d1d; border-color: #7f1d1d; color: #fee2e2; }
+  button.danger:hover:not(:disabled) { background: #7f1d1d; border-color: #991b1b; }
+  select, input[type=text], input[type=number], textarea { background: var(--field); border: 1px solid var(--line);
     border-radius: 8px; padding: 6px 8px; }
   label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-  :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+  input[type=range] { accent-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   select { min-width: 0; text-overflow: ellipsis; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: #3a414d; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
   ::-webkit-scrollbar-track { background: transparent; }
+  .hidden { display: none !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
-  /* ---------- Layout ---------- */
-  header { position: relative; z-index: 30; display: flex; flex-wrap: wrap; gap: 8px 14px;
-    align-items: center; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0; color: var(--anchor); letter-spacing: .3px; white-space: nowrap; }
-  header h1 b { color: var(--punct); }
+  /* Segmented control: used for reading modes, companion modes, fonts. */
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; border-radius: 7px; padding: 5px 11px; color: var(--muted); font-size: 13px; }
+  .seg button:hover:not(:disabled) { background: var(--raised); color: var(--ui); }
+  .seg button.on, .seg button[aria-pressed="true"] { background: var(--raised); color: var(--strong);
+    box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 1px 3px rgba(0,0,0,.35); }
+
+  /* ---------- Header ---------- */
+  header { position: relative; z-index: 30; display: flex; flex-wrap: wrap; gap: 8px 12px;
+    align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 6px 0 2px; color: var(--strong); letter-spacing: .2px; white-space: nowrap; font-weight: 650; }
+  header h1 b { color: var(--lamp); }
   header .spacer { flex: 1; }
   .group { display: flex; align-items: center; gap: 6px; min-width: 0; }
   #bookSel { width: 220px; }
   #chapterSel { width: 280px; }
   .nav button { padding: 6px 10px; }
   .pop { position: relative; }
-  #viewPanel { position: absolute; right: 0; top: calc(100% + 8px); width: 260px; padding: 12px 14px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    box-shadow: 0 12px 32px rgba(0,0,0,.45); display: grid; gap: 12px; z-index: 40; }
-  #viewPanel label { display: grid; grid-template-columns: 64px 1fr 34px; align-items: center; }
-  #viewPanel output { color: var(--anchor); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-  #viewPanel input[type=range] { width: 100%; }
+  #viewPanel { position: absolute; right: 0; top: calc(100% + 8px); width: 316px; max-height: calc(100vh - 140px); overflow-y: auto;
+    padding: 6px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.5); z-index: 40; }
+  #viewPanel section { padding: 10px 16px; display: grid; gap: 10px; }
+  #viewPanel section + section { border-top: 1px solid var(--line); }
+  #viewPanel h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--strong); }
+  #viewPanel .row { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  #viewPanel .row input[type=range] { width: 100%; }
+  #viewPanel output { color: var(--strong); font-size: 12px; text-align: right; }
+  #viewPanel .seg { width: 100%; }
+  #viewPanel .seg button { flex: 1; padding: 5px 4px; }
+  #viewPanel .switch { display: flex; justify-content: space-between; color: var(--ui); font-size: 13px; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatches button { width: 38px; height: 30px; padding: 0; border-radius: 8px; position: relative; font-size: 11px; font-weight: 700; }
+  .swatches button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #viewPanel .actions { display: flex; gap: 8px; }
+  #viewPanel .actions button { flex: 1; }
+  #viewPanel .hint { font-size: 12px; color: var(--muted); margin: -4px 0 0; line-height: 1.45; }
 
+  /* ---------- Reader ---------- */
   main { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
-  #readerWrap { flex: 1; min-width: 0; overflow-y: auto; scroll-behavior: smooth; background: var(--reader); }
-  #reader { max-width: 680px; margin: 0 auto; padding: 40px 24px 40vh; line-height: 1.9;
-    font-size: 19px; color: var(--text); }
-  #reader h2 { color: var(--anchor); font-weight: 600; font-size: 24px; line-height: 1.3; margin: 0 0 28px; }
+  #stage { position: relative; flex: 1; min-width: 0; display: flex; }
+  #readerWrap { position: relative; flex: 1; min-width: 0; overflow-y: auto; scroll-behavior: smooth; background: var(--page); }
+  #reader { position: relative; max-width: 680px; margin: 0 auto; padding: 28px 24px 40vh; line-height: var(--lh, 1.9);
+    font-size: 19px; color: var(--ink); font-family: var(--face, inherit);
+    letter-spacing: var(--ls, normal); word-spacing: var(--ws, normal); }
+  #reader h2 { color: var(--ink-strong); font-weight: 650; font-size: 1.3em; line-height: 1.3; margin: 0 0 1.2em; letter-spacing: normal; }
   #reader p { margin: 0 0 1.25em; }
-  #reader b { color: var(--anchor); font-weight: 700; }
-  #reader .punct { color: var(--punct); font-weight: 700; }
+  #reader b { color: var(--ink-strong); font-weight: 700; }
+  #reader .punct { color: var(--mark); font-weight: 700; }
+  #reader.plain b { font-weight: inherit; color: inherit; }
+  #reader.plain .punct { color: inherit; font-weight: inherit; }
+  #reader.plain { color: var(--ink-strong); }
   #reader .w { border-radius: 6px; padding: 1px 0; transition: background-color .12s, color .12s; }
-  #reader.timed .w { cursor: pointer; }
-  #reader.timed .w:hover { background: rgba(59,130,246,.18); }
-  #reader .w.active { background: var(--active); color: #fff; padding: 1px 4px; margin: 0 -4px;
-    box-shadow: 0 0 0 2px rgba(59,130,246,.35); }
-  #reader .w.active b { color: #fff; }
-  #reader .w.read, #reader .w.read b { color: #8f98a6; }
+  #reader.timed .w, #reader.pickable .w { cursor: pointer; }
+  #reader.timed .w:hover, #reader.pickable .w:hover { background: var(--hover); }
+  #reader .w.active { background: var(--hi); color: var(--hi-ink); padding: 1px 4px; margin: 0 -4px; }
+  #reader .w.active b { color: var(--hi-ink); }
+  #reader .w.read, #reader .w.read b { color: var(--ink-soft); }
   /* PDF content: headings, formulas, figures, tables, code */
-  #reader h3.sub, #reader h4.sub, #reader h5.sub, #reader h6.sub { color: var(--anchor); font-size: 1.12em;
+  #reader h3.sub, #reader h4.sub, #reader h5.sub, #reader h6.sub { color: var(--ink-strong); font-size: 1.12em;
     line-height: 1.4; margin: 1.6em 0 .6em; font-weight: 600; }
   #reader ul, #reader ol { margin: 0 0 1.25em; padding-left: 1.4em; }
   #reader li { margin: .2em 0; }
-  .tex { color: #e2e8f0; }
-  .tex:not(.katex-done) { font-family: Consolas, monospace; font-size: .9em; color: #fbbf24; }
+  .tex { color: var(--ink-strong); }
+  .tex:not(.katex-done) { font-family: Consolas, monospace; font-size: .9em; color: var(--mark); }
   .math-block { margin: .4em 0 1.3em; overflow-x: auto; overflow-y: hidden; text-align: center; }
   .tex.display { display: block; }
-  .tex-missing { color: var(--muted); font-size: .85em; font-style: italic; margin: 0 0 1.25em; }
+  .tex-missing { color: var(--ink-soft); font-size: .85em; font-style: italic; margin: 0 0 1.25em; }
   #reader figure { margin: .6em 0 1.6em; text-align: center; }
   #reader figure img { max-width: 100%; border-radius: 8px; background: #fff; padding: 6px; }
-  #reader figcaption { font-size: .8em; color: var(--muted); margin-top: 4px; }
+  #reader figcaption { font-size: .8em; color: var(--ink-soft); margin-top: 4px; }
   #reader .table-wrap { overflow-x: auto; margin: 0 0 1.4em; }
-  #reader table { border-collapse: collapse; font-size: .88em; line-height: 1.5; margin: 0 auto; }
-  #reader th, #reader td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
-  #reader th { background: #2a2f38; }
-  #reader code, .msg code { font-family: Consolas, monospace; font-size: .88em; background: #2a2f38;
-    border-radius: 4px; padding: 1px 5px; color: #e2e8f0; }
-  #reader pre.code { background: #1a1d23; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
-    overflow-x: auto; line-height: 1.5; font-size: .82em; margin: 0 0 1.4em; }
+  #reader table { border-collapse: collapse; font-size: .88em; line-height: 1.5; margin: 0 auto; letter-spacing: normal; word-spacing: normal; }
+  #reader th, #reader td { border: 1px solid var(--rule); padding: 5px 10px; text-align: left; vertical-align: top; }
+  #reader th { background: var(--code); }
+  #reader code, .msg code { font-family: Consolas, monospace; font-size: .88em; background: var(--code);
+    border-radius: 4px; padding: 1px 5px; color: var(--ink-strong); }
+  .msg code { background: #2a2f38; color: #e2e8f0; }
+  #reader pre.code { background: var(--code); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px;
+    overflow-x: auto; line-height: 1.5; font-size: .82em; margin: 0 0 1.4em; letter-spacing: normal; word-spacing: normal; }
   #reader pre.code code { background: none; padding: 0; }
-  .empty { text-align: center; color: var(--muted); padding-top: 18vh; line-height: 1.7; }
-  .empty strong { color: var(--anchor); }
+
+  /* Empty state */
+  .empty { max-width: 520px; margin: 14vh auto 0; color: var(--ink-soft); line-height: 1.65; font-size: 16px; }
+  .empty h2 { font-size: 26px !important; margin-bottom: .5em !important; }
+  .empty h2 b { color: var(--mark); }
+  .empty ul { list-style: none; padding: 0 !important; margin: 1.2em 0 1.6em !important; display: grid; gap: 10px; }
+  .empty li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
+  .empty li strong { color: var(--ink-strong); font-weight: 600; }
+  .empty .keys { font-size: 13px; }
+  kbd { font: 12px/1 Consolas, monospace; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--rule);
+    background: var(--code); color: var(--ink-strong); }
+
+  /* ---------- Mode bar (sticky over the page) ---------- */
+  #modeBar { position: sticky; top: 0; z-index: 8; display: flex; justify-content: center; padding: 10px 12px 8px;
+    pointer-events: none; }
+  #modeBar .inner { pointer-events: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+    background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: 0 8px 24px rgba(0,0,0,.28); color: var(--ui); }
+  #modeBar .tools { display: flex; align-items: center; gap: 8px; padding-right: 6px; }
+  #modeBar .tools:empty { display: none; }
+  #modeBar .tools label { color: var(--muted); }
+  #modeBar .tools input[type=range] { width: 110px; }
+  #modeBar .note { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .playBtn { min-width: 84px; }
+  .recDot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); margin-right: 6px; vertical-align: 0; }
+  .recording .recDot { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
+  .meter > div { height: 100%; width: 0; background: var(--ok); transition: width .08s; }
+  .stat { font-size: 12.5px; color: var(--ui); white-space: nowrap; }
+  .stat b { color: var(--strong); font-weight: 650; }
+
+  /* Pacer: a band over the current line; everything else is dimmed by its shadow. */
+  #pacerBand { position: absolute; left: 6px; right: 6px; height: 2em; border-radius: 8px; pointer-events: none; z-index: 2;
+    box-shadow: 0 0 0 200vmax var(--dim); border-left: 3px solid var(--mark);
+    transition: top .28s cubic-bezier(.2,.7,.3,1), height .2s; }
+
+  /* Speed reading stage */
+  #rsvp { position: absolute; inset: 0; z-index: 7; background: var(--page); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 70px 20px 30px; cursor: pointer; user-select: none; }
+  #rsvp .frame { width: min(720px, 100%); position: relative; padding: 46px 0; }
+  #rsvp .frame::before, #rsvp .frame::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: var(--rule); }
+  #rsvp .frame::before { top: 0; } #rsvp .frame::after { bottom: 0; }
+  #rsvp .tick { position: absolute; left: 50%; width: 2px; height: 14px; background: var(--mark); transform: translateX(-1px); }
+  #rsvp .tick.top { top: 0; } #rsvp .tick.bottom { bottom: 0; }
+  #rsvpWord { display: grid; grid-template-columns: 1fr auto 1fr; font-size: clamp(34px, 6vw, 56px); line-height: 1.1;
+    color: var(--ink-strong); font-family: var(--face, inherit); font-weight: 500; letter-spacing: .01em; white-space: pre; }
+  #rsvpWord .l { text-align: right; } #rsvpWord .r { text-align: left; }
+  #rsvpWord .p { color: var(--mark); font-weight: 700; }
+  #rsvpWord .tail { color: var(--mark); }
+  #rsvpCtx { margin-top: 28px; max-width: 640px; text-align: center; color: var(--ink-soft); font-size: 16px; line-height: 1.6; min-height: 3.2em; }
+  #rsvpCtx mark { background: none; color: var(--ink-strong); border-bottom: 2px solid var(--mark); }
+  #rsvpFoot { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 24px; display: flex; align-items: center; gap: 14px;
+    color: var(--ink-soft); font-size: 12.5px; }
+  #rsvpFoot .track { flex: 1; height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  #rsvpFoot .track > div { height: 100%; width: 0; background: var(--mark); }
+  #rsvpHint { margin-top: 18px; font-size: 13px; color: var(--ink-soft); opacity: .8; }
+
+  /* Read-aloud practice marks */
+  #reader .w.p-ok { color: var(--ink-strong); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 70%, transparent); border-radius: 0; }
+  #reader .w.p-ok b { color: var(--ink-strong); }
+  #reader .w.p-miss { text-decoration: underline wavy var(--lamp); text-underline-offset: 5px; text-decoration-thickness: 1.5px; cursor: help; }
+  #reader .w.p-skip { text-decoration: underline dotted var(--bad); text-underline-offset: 5px; text-decoration-thickness: 2px; opacity: .7; }
+  #reader .w.p-live { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  #reader .w.p-next { outline: 2px solid var(--hi); outline-offset: 2px; border-radius: 4px; }
+  #reader .w.p-start::before { content: "▸"; color: var(--hi); font-weight: 700; margin-right: 3px; }
+
+  /* Dialog */
+  dialog { background: var(--panel); color: var(--ui); border: 1px solid var(--line); border-radius: 14px; padding: 0;
+    width: min(520px, 92vw); box-shadow: 0 24px 64px rgba(0,0,0,.55); }
+  dialog::backdrop { background: rgba(6,8,11,.55); }
+  dialog .body { padding: 20px 22px; }
+  dialog h3 { margin: 0 0 4px; color: var(--strong); font-size: 17px; }
+  dialog .sub { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .figures div { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .figures b { display: block; color: var(--strong); font-size: 22px; font-weight: 650; }
+  .figures span { font-size: 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+  .chip i { font-style: normal; color: var(--muted); }
+  dialog .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--line); }
+  dialog h4 { margin: 14px 0 8px; font-size: 13px; color: var(--strong); font-weight: 600; }
+  dialog p.note { font-size: 13px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
 
   /* ---------- Companion drawer ---------- */
   #drawer { flex: none; width: 380px; border-left: 1px solid var(--line); background: var(--panel);
     display: flex; flex-direction: column; transition: margin-right .2s, visibility .2s; }
   #drawer.closed { margin-right: -381px; visibility: hidden; }  /* hidden: no tabbing into a closed drawer */
+  #drawer .head { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); }
+  #drawer .head h3 { margin: 0 0 10px; font-size: 14px; color: var(--strong); font-weight: 650; }
+  #drawer .seg { display: flex; }
+  #drawer .seg button { flex: 1; padding: 6px 4px; font-size: 12.5px; }
+  .modeStatus { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 1.4em; line-height: 1.45; }
+  .wall { font-size: 12px; color: var(--lamp); margin-top: 4px; line-height: 1.45; }
+  #msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { background: #1f4fbf; color: #f8fafc; align-self: flex-end; max-width: 88%; }
+  .msg.assistant { background: var(--raised); color: #eef1f5; border: 1px solid var(--line); }
+  .msg.pending { color: var(--muted); font-style: italic; }
+  .msg.error { background: #3b1d1d; color: #fecaca; border: 1px solid #7f1d1d; }
+  .msg.system { color: var(--muted); font-size: 12px; background: transparent; padding: 2px 0; }
+  .msg .src { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .msg .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
+  .msg details.reasoning { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: #1a1e25;
+    border: 1px dashed #4b5563; font-size: 12.5px; color: #cbd5e1; white-space: normal; }
+  .msg details.reasoning summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  .msg details.reasoning .body { white-space: pre-wrap; margin-top: 6px; max-height: 320px; overflow-y: auto; }
+  #quick { display: flex; gap: 6px; padding: 10px 14px 0; flex-wrap: wrap; border-top: 1px solid var(--line); }
+  #quick button { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+  #chatForm { display: flex; gap: 8px; padding: 10px 14px 12px; }
+  #chatForm button { align-self: flex-end; height: 40px; }
+  #chatInput { flex: 1; resize: none; height: 40px; max-height: 140px; line-height: 1.4; color: #f1f5f9;
+    caret-color: #f1f5f9; }
+  #chatInput::placeholder { color: #8d97a6; opacity: 1; }
+  #chatInput:focus { outline: none; border-color: var(--accent); }
+
+  /* ---------- Audio bar ---------- */
+  footer { z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 18px;
+    align-items: center; padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); }
+  .player { flex: 1 1 520px; display: flex; align-items: center; gap: 14px; min-width: 0; }
+  footer audio { flex: 1; min-width: 180px; height: 36px; }
+  #rateVal { width: 42px; text-align: right; color: var(--strong); }
+  #genBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+  #voice { max-width: 190px; }
+  #voice optgroup { color: #94a3b8; font-style: normal; }
+  #voice option { color: #f1f5f9; background: #2a2f38; }
+  #genBox input[type=number] { width: 64px; padding: 5px 6px; }
+  .bar { width: 120px; height: 6px; background: var(--field); border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #jobText { color: var(--muted); min-width: 110px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev { display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font-size: 11px;
+    font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+  .dev.cuda { background: #14532d; color: #bbf7d0; border: 1px solid #16a34a; }
+  .dev.cpu { background: #3f3f46; color: #e4e4e7; border: 1px solid #71717a; }
+  #toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 50;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .toast { background: #2b2418; color: #fde68a; border: 1px solid #7a5a16; padding: 8px 14px; border-radius: 8px;
+    font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: min(560px, 92vw); }
+
+  /* ---------- Responsive ---------- */
   @media (max-width: 1100px) {  /* keep the header on one row on ~1024 px screens */
     #bookSel { width: 180px; }
     #chapterSel { width: 230px; }
@@ -116,7 +305,7 @@
   @media (max-width: 900px) {  /* narrow windows: the drawer floats over the text instead of squeezing it */
     #drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100vw); z-index: 25;
       box-shadow: -12px 0 32px rgba(0,0,0,.45); }
-    #reader { padding: 28px 18px 40vh; }
+    #reader { padding: 20px 18px 40vh; }
     #bookSel { width: 160px; }
     #chapterSel { width: 200px; }
   }
@@ -133,67 +322,17 @@
     #rate { width: 110px; }
     #voice { max-width: 150px; }
     #jobText { max-width: 100%; }
+    #modeBar .seg button { padding: 5px 8px; }
+    #modeBar .tools input[type=range] { width: 80px; }
+    .figures { grid-template-columns: repeat(2, 1fr); }
   }
-  #drawer .head { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  #drawer .head h3 { margin: 0 0 8px; font-size: 15px; color: var(--anchor); }
-  .modeStatus { font-size: 12px; color: #cbd5e1; margin-top: 6px; min-height: 1.4em; }
-  .wall { font-size: 12px; color: var(--punct); margin-top: 6px; line-height: 1.45; }
-  .modes { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .modes button { flex: 1; border: 0; border-radius: 0; font-size: 12.5px; line-height: 1.25; padding: 6px 4px; background: transparent; }
-  .modes button + button { border-left: 1px solid var(--line); }
-  .modes button.on { background: var(--active); color: #fff; }
-  #msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; }
-  .msg.user { background: #1e40af; color: #f8fafc; align-self: flex-end; max-width: 88%; }
-  .msg.assistant { background: #313844; color: #f1f5f9; border: 1px solid #3d4554; }
-  .msg.pending { color: #cbd5e1; font-style: italic; }
-  .msg.error { background: #3b1d1d; color: #fecaca; border: 1px solid #7f1d1d; }
-  .msg.system { color: #94a3b8; font-size: 12px; background: transparent; padding: 2px 0; }
-  .msg .src { display: block; margin-top: 6px; font-size: 11px; color: #94a3b8; }
-  .msg .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
-  .msg details.reasoning { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: #262b33;
-    border: 1px dashed #4b5563; font-size: 12.5px; color: #cbd5e1; white-space: normal; }
-  .msg details.reasoning summary { cursor: pointer; color: #94a3b8; font-weight: 600; }
-  .msg details.reasoning .body { white-space: pre-wrap; margin-top: 6px; max-height: 320px; overflow-y: auto; }
-  #chatForm { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
-  #chatForm button { align-self: flex-end; height: 40px; }
-  #chatInput { flex: 1; resize: none; height: 40px; max-height: 140px; line-height: 1.4; color: #f1f5f9;
-    background: #2a2f38; caret-color: #f1f5f9; }
-  #chatInput::placeholder { color: #94a3b8; opacity: 1; }
-  #chatInput:focus { outline: none; border-color: var(--active); }
-
-  /* ---------- Audio bar ---------- */
-  footer { z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 18px;
-    align-items: center; padding: 8px 16px; background: var(--panel); border-top: 1px solid var(--line); }
-  .player { flex: 1 1 520px; display: flex; align-items: center; gap: 14px; min-width: 0; }
-  footer audio { flex: 1; min-width: 180px; height: 36px; }
-  #rateVal { width: 42px; text-align: right; color: var(--anchor); font-variant-numeric: tabular-nums; }
-  #genBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
-  #voice { max-width: 190px; }
-  #voice optgroup { color: #94a3b8; font-style: normal; }
-  #voice option { color: #f1f5f9; background: #2a2f38; }
-  #genBox input[type=number] { width: 64px; background: #2a2f38; border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
-  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fee2e2; }
-  button.danger:hover:not(:disabled) { background: #991b1b; }
-  .bar { width: 120px; height: 6px; background: #2a2f38; border-radius: 3px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0; background: var(--active); transition: width .3s; }
-  #jobText { color: #cbd5e1; min-width: 110px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dev { display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font-size: 11px;
-    font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
-  .dev.cuda { background: #14532d; color: #bbf7d0; border: 1px solid #16a34a; }
-  .dev.cpu { background: #3f3f46; color: #e4e4e7; border: 1px solid #71717a; }
-  .hidden { display: none !important; }
-  #toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 50;
-    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-  .toast { background: #3a2a14; color: #fde68a; border: 1px solid #a16207; padding: 8px 14px; border-radius: 8px;
-    font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: min(560px, 92vw); }
 </style>
 </head>
 <body>
 <header>
   <h1>B<b>i</b>onic Reader</h1>
   <div class="group">
-    <select id="bookSel" title="Library" aria-label="Book"><option value="">— Library —</option></select>
+    <select id="bookSel" title="Library" aria-label="Book"><option value="">Choose a book</option></select>
     <button id="uploadBtn" title="Add a .txt, .epub or .pdf (PDFs keep formulas, tables and figures)">+ Add book</button>
     <input id="fileInput" type="file" accept=".txt,.epub,.pdf" class="hidden">
   </div>
@@ -204,42 +343,106 @@
   </div>
   <span class="spacer"></span>
   <div class="pop">
-    <button id="viewBtn" title="Text display: fixation and size" aria-expanded="false" aria-controls="viewPanel">Aa</button>
-    <div id="viewPanel" class="hidden" role="dialog" aria-label="Text display">
-      <label title="How much of each word is bolded">Fixation
-        <input id="fixation" type="range" min="0.2" max="0.7" step="0.05" value="0.4"><output id="fixVal">0.40</output>
-      </label>
-      <label title="Text size">Size
-        <input id="fontSize" type="range" min="15" max="26" step="1" value="19"><output id="sizeVal">19</output>
-      </label>
+    <button id="viewBtn" title="Display: text style, font, spacing and page colour" aria-expanded="false" aria-controls="viewPanel">Aa</button>
+    <div id="viewPanel" class="hidden" role="dialog" aria-label="Display">
+      <section>
+        <div class="switch"><span>Bionic bolding</span><input id="bionicOn" type="checkbox" checked aria-label="Bionic bolding"></div>
+        <label class="row" title="How much of each word is bolded">Fixation
+          <input id="fixation" type="range" min="0.2" max="0.7" step="0.05" value="0.4"><output id="fixVal" class="num">0.40</output></label>
+        <label class="row">Size
+          <input id="fontSize" type="range" min="15" max="28" step="1" value="19"><output id="sizeVal" class="num">19</output></label>
+      </section>
+      <section>
+        <h4>Font</h4>
+        <div class="seg" id="faceSeg" role="group" aria-label="Font">
+          <button type="button" data-face="sans" aria-pressed="true">Sans</button>
+          <button type="button" data-face="serif" aria-pressed="false" style="font-family:Georgia,serif">Serif</button>
+          <button type="button" data-face="wide" aria-pressed="false" style="font-family:Verdana,sans-serif">Wide</button>
+          <button type="button" data-face="round" aria-pressed="false" style="font-family:'Comic Sans MS',sans-serif">Round</button>
+        </div>
+        <label class="row">Letters
+          <input id="ls" type="range" min="0" max="0.15" step="0.01" value="0"><output id="lsVal" class="num">0</output></label>
+        <label class="row">Words
+          <input id="ws" type="range" min="0" max="0.5" step="0.05" value="0"><output id="wsVal" class="num">0</output></label>
+        <label class="row">Lines
+          <input id="lh" type="range" min="1.5" max="2.6" step="0.1" value="1.9"><output id="lhVal" class="num">1.9</output></label>
+      </section>
+      <section>
+        <h4>Page colour</h4>
+        <div class="swatches" id="pageSw" role="group" aria-label="Page colour">
+          <button type="button" data-page="night" title="Night" style="background:#1b1f26;color:#f3f5f8">Aa</button>
+          <button type="button" data-page="dusk" title="Dusk" style="background:#26231f;color:#f7efe2">Aa</button>
+          <button type="button" data-page="sepia" title="Sepia" style="background:#f1e6d0;color:#21180d">Aa</button>
+          <button type="button" data-page="paper" title="Paper" style="background:#fbfbf9;color:#0f172a">Aa</button>
+          <button type="button" data-page="mist" title="Mist (blue tint)" style="background:#dde8f3;color:#0b1726">Aa</button>
+          <button type="button" data-page="mint" title="Mint (green tint)" style="background:#dcefe2;color:#0c1f12">Aa</button>
+        </div>
+      </section>
+      <section>
+        <div class="actions">
+          <button type="button" id="dysBtn" title="Wide font, more space between letters, words and lines, blue-tinted page">Dyslexia-friendly</button>
+          <button type="button" id="resetView" class="ghost">Reset</button>
+        </div>
+        <p class="hint">Spacing and a tinted page often help more than a special font. Try the tints to find one that's comfortable.</p>
+      </section>
     </div>
   </div>
   <button id="drawerBtn" aria-controls="drawer">Companion ⇥</button>
 </header>
 
 <main>
+  <div id="stage" data-page="night">
   <div id="readerWrap">
+    <div id="modeBar" class="hidden">
+      <div class="inner">
+        <div class="seg" id="viewSeg" role="group" aria-label="Reading mode">
+          <button type="button" data-view="read" title="Scroll and read; narration highlights each word">Read</button>
+          <button type="button" data-view="pacer" title="A guide moves line by line and dims the rest">Pacer</button>
+          <button type="button" data-view="speed" title="One word at a time, at the centre of the screen">Speed</button>
+          <button type="button" data-view="practice" title="Read aloud: the app follows your voice and marks any slips">Read aloud</button>
+        </div>
+        <div class="tools" id="tools"></div>
+      </div>
+    </div>
     <article id="reader">
       <div class="empty">
-        <p><strong>Add a .txt, .epub or .pdf</strong> to start reading.</p>
-        <p>Generate narration per chapter, then click any word to jump the audio there.</p>
-        <p style="font-size:13px">Shortcuts: <b>Space</b> play/pause · <b>← →</b> ±5 s · <b>[ ]</b> chapters</p>
+        <h2>Read <b>your</b> way</h2>
+        <p>Add a <strong>.txt</strong>, <strong>.epub</strong> or <strong>.pdf</strong> to start. Everything stays on this computer.</p>
+        <ul>
+          <li><strong>Read</strong><span>Bionic or plain text, with narration that highlights each word.</span></li>
+          <li><strong>Pacer</strong><span>A guide moves down the page line by line and dims the rest.</span></li>
+          <li><strong>Speed</strong><span>One word at a time, from 150 to 700 words a minute.</span></li>
+          <li><strong>Read aloud</strong><span>Read to the app; it follows your voice and marks words you skip or misread.</span></li>
+        </ul>
+        <p class="keys"><kbd>Space</kbd> play or pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> back or forward &nbsp; <kbd>[</kbd> <kbd>]</kbd> chapters &nbsp; <kbd>1</kbd>–<kbd>4</kbd> modes</p>
       </div>
     </article>
+  </div>
+    <div id="rsvp" class="hidden" aria-live="off">
+      <div class="frame"><span class="tick top"></span><div id="rsvpWord"><span class="l"></span><span class="p"></span><span class="r"></span></div><span class="tick bottom"></span></div>
+      <div id="rsvpCtx"></div>
+      <div id="rsvpHint">Click or press Space to start</div>
+      <div id="rsvpFoot"><span id="rsvpPos" class="num"></span><div class="track"><div id="rsvpBar"></div></div><span id="rsvpLeft" class="num"></span></div>
+    </div>
   </div>
 
   <aside id="drawer" class="closed">
     <div class="head">
       <h3>Book companion</h3>
-      <div class="modes">
+      <div class="seg modes" role="group" aria-label="Companion mode">
         <button type="button" data-mode="strict" class="on" title="Answers only from chapters you've read">Strict recap</button>
-        <button type="button" data-mode="discussion" title="Themes & symbolism, never future plot">Literary discussion</button>
+        <button type="button" data-mode="discussion" title="Themes & symbolism, never future plot">Discussion</button>
         <button type="button" data-mode="tutor" title="Step-by-step explanations of concepts and math, with visible reasoning">Study tutor</button>
       </div>
       <div class="modeStatus" id="modeStatus" aria-live="polite"></div>
       <div class="wall" id="wallText">🔒 Spoiler wall: no book open</div>
     </div>
     <div id="msgs"></div>
+    <div id="quick" role="group" aria-label="Quick questions">
+      <button type="button" data-action="recap" title="What has happened so far, and where you left off">Recap so far</button>
+      <button type="button" data-action="cast" title="The people met so far and how they relate">Who's who</button>
+      <button type="button" data-action="terms" title="Key terms and formulas defined so far">Key terms</button>
+    </div>
     <form id="chatForm">
       <textarea id="chatInput" placeholder="Who is…? What happened to…?" ></textarea>
       <button type="submit" class="primary" id="sendBtn">Ask</button>
@@ -250,7 +453,7 @@
 <footer>
   <div class="player">
     <audio id="audio" controls preload="auto"></audio>
-    <label>Speed <input id="rate" type="range" min="0.8" max="1.75" step="0.05" value="1"><span id="rateVal">1.00×</span></label>
+    <label>Speed <input id="rate" type="range" min="0.8" max="1.75" step="0.05" value="1"><span id="rateVal" class="num">1.00×</span></label>
     <label title="Highlight the spoken word and keep it in view"><input id="follow" type="checkbox" checked> Follow</label>
   </div>
   <div id="genBox">
@@ -288,6 +491,29 @@
   </div>
 </footer>
 
+<dialog id="practiceDlg" aria-labelledby="pdTitle">
+  <div class="body">
+    <h3 id="pdTitle">Read-aloud summary</h3>
+    <p class="sub" id="pdSub"></p>
+    <div class="figures">
+      <div><b id="pdAcc" class="num">–</b><span>read correctly</span></div>
+      <div><b id="pdWpm" class="num">–</b><span>words a minute</span></div>
+      <div><b id="pdWords" class="num">–</b><span>words read</span></div>
+      <div><b id="pdTime" class="num">–</b><span>time</span></div>
+    </div>
+    <div id="pdMissWrap">
+      <h4>Words to look at again</h4>
+      <div class="chips" id="pdMisses"></div>
+      <p class="note" id="pdMissNote"></p>
+    </div>
+    <p class="note" id="pdSkips"></p>
+  </div>
+  <div class="foot">
+    <button type="button" class="ghost" id="pdClear">Clear marks</button>
+    <button type="button" class="primary" id="pdClose">Done</button>
+  </div>
+</dialog>
+
 <div id="toasts" aria-live="polite"></div>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -306,14 +532,22 @@ const state = {
   indexReady: false,
   chapterToken: 0,     // newest openChapter call; older responses are dropped
   ticking: false,      // one requestAnimationFrame loop at a time
+  view: "read",        // read | pacer | speed | practice
+  cursor: 0,           // word index shared by the modes (where Pacer / Speed / Read aloud start)
+  lines: null,         // pacer line cache
+  clock: null,         // running Pacer / Speed timer
+  practice: null,      // active read-aloud session
+  marks: {},           // practice marks for this chapter: idx -> [kind, heard]
 };
 const CHAT_TIMEOUT_MS = 120000;   // server gives Ollama 90 s; this is the outer guard
 const TUTOR_TIMEOUT_MS = 270000;  // tutor reasons first: server allows 240 s
+const ACTION_TIMEOUT_MS = 170000; // quick actions: server allows 150 s
 const MODE_TEXT = {
   strict: "Strict recap: answers only from passages you've read.",
   discussion: "Literary discussion: themes & symbolism, never future plot.",
   tutor: "Study tutor: plain-language explanations, analogies and numbered steps (reasons first, slower).",
 };
+const ACTION_LABEL = { recap: "Recap so far", cast: "Who's who so far", terms: "Key terms so far" };
 const audio = $("#audio");
 const reader = $("#reader");
 const readerWrap = $("#readerWrap");
@@ -344,7 +578,7 @@ async function api(path, opts = {}) {
 async function loadLibrary(selectId) {
   const books = await api("/api/books");
   const sel = $("#bookSel");
-  sel.innerHTML = '<option value="">— Library —</option>' +
+  sel.innerHTML = '<option value="">Choose a book</option>' +
     books.map(b => `<option value="${b.book_id}">${escapeHtml(b.title)} (${b.chapters} ch)</option>`).join("");
   const id = selectId || store.get("lastBook", "");
   if (id && books.some(b => b.book_id === id)) { sel.value = id; await openBook(id); }
@@ -358,6 +592,7 @@ async function openBook(bookId) {
   state.history = [];
   $("#msgs").innerHTML = "";
   renderChapterOptions();
+  $("#modeBar").classList.remove("hidden");
   const ch = store.get("chapter." + bookId, 1);
   await openChapter(Math.min(ch, state.book.chapter_list.length));
   watchIndex();
@@ -381,13 +616,19 @@ function renderChapterHtml(data) {
   renderMath(reader);
   state.spans = Array.from(reader.querySelectorAll(".w"));
   state.activeIdx = -1;
+  state.lines = null;
   reader.classList.toggle("timed", !!data.timings);
+  applyMarks();
+  if (state.view === "pacer") placeBand();
+  if (state.view === "speed") showRsvp(state.cursor);
 }
 
 async function openChapter(num) {
   if (!state.book) return;
   const token = ++state.chapterToken;
   saveAudioPos();
+  if (state.practice) await stopPractice(true);
+  stopClock();
   state.chapter = num;
   // Going back: forget chat turns from further on so they can't leak spoilers.
   state.history = state.history.filter(t => t.chapter <= num);
@@ -399,6 +640,8 @@ async function openChapter(num) {
   const data = await fetchChapter(num);
   if (token !== state.chapterToken) return;  // the reader already moved on (fast [ ] presses)
   state.timings = data.timings;
+  state.marks = {};
+  state.cursor = store.get(`cursor.${state.book.book_id}.${num}`, 0);
   renderChapterHtml(data);
   if (data.audio_url) {
     audio.src = data.audio_url + "?v=" + encodeURIComponent(data.voice + data.speed);
@@ -411,11 +654,13 @@ async function openChapter(num) {
   state.chapterAudio = data.audio_url
     ? `${data.voice} · ${data.speed}${data.whisper_device ? ` · aligned on ${data.whisper_device}` : ""}` : null;
   renderGenBox();
+  renderTools();
   readerWrap.scrollTo({ top: 0, behavior: "instant" });  // "auto" would inherit the smooth scroll
+  if (state.view === "pacer") placeBand(true);
   if (!audio.paused) tick();
 }
 
-// Fixation changes only re-bold the text: audio and scroll position stay put.
+// Fixation and bionic changes only re-bold the text: audio and scroll position stay put.
 async function rerenderChapter() {
   if (!state.book) return;
   const token = ++state.chapterToken;
@@ -430,6 +675,11 @@ async function rerenderChapter() {
 function saveAudioPos() {
   if (state.book && audio.src && audio.currentTime > 0)
     store.set(`pos.${state.book.book_id}.${state.chapter}`, audio.currentTime);
+}
+
+function setCursor(i) {
+  state.cursor = Math.max(0, Math.min(i, state.spans.length - 1));
+  if (state.book) store.set(`cursor.${state.book.book_id}.${state.chapter}`, state.cursor);
 }
 
 /* ---------------- Audio generation ---------------- */
@@ -540,7 +790,7 @@ async function pollJob() {
       state.book = await api(`/api/books/${bookId}`);
       renderChapterOptions();
       $("#chapterSel").value = String(state.chapter);
-      if (state.chapter === ch) await openChapter(ch);
+      if (state.chapter === ch && !state.practice) await openChapter(ch);
     }
     toast(`Narration ready: ${job.label}`);
   } else if (job.state === "error") {
@@ -575,6 +825,15 @@ function findWord(t) {
   return lo;
 }
 
+function scrollToSpan(el, smooth = true) {
+  if (!el || Date.now() <= state.userScrollUntil) return;
+  const r = el.getBoundingClientRect(), box = readerWrap.getBoundingClientRect();
+  const rel = r.top - box.top;
+  if (rel < box.height * 0.2 || rel > box.height * 0.6) {
+    readerWrap.scrollTo({ top: readerWrap.scrollTop + rel - box.height * 0.35, behavior: smooth ? "smooth" : "instant" });
+  }
+}
+
 function setActive(idx) {
   if (idx === state.activeIdx) return;
   const prev = state.spans[state.activeIdx];
@@ -588,19 +847,17 @@ function setActive(idx) {
   state.activeIdx = idx;
   const el = state.spans[idx];
   if (!el) return;
+  if (state.view !== "practice") setCursor(idx);
+  if (state.view === "speed") { showRsvp(idx); return; }
   el.classList.add("active");
-  if (Date.now() > state.userScrollUntil) {
-    const r = el.getBoundingClientRect(), box = readerWrap.getBoundingClientRect();
-    const rel = r.top - box.top;
-    if (rel < box.height * 0.2 || rel > box.height * 0.6) {
-      readerWrap.scrollTo({ top: readerWrap.scrollTop + rel - box.height * 0.35, behavior: "smooth" });
-    }
-  }
+  if (state.view === "pacer") placeBand();
+  else scrollToSpan(el);
 }
 
 // Follow off = the highlight pill and the page stay exactly where they are.
 // Turning Follow back on jumps both straight to the word being spoken.
 function syncWord() {
+  if (state.practice) return;  // the reader's own voice drives the page while reading aloud
   if (state.timings && $("#follow").checked) setActive(findWord(audio.currentTime));
 }
 function tick() {  // safe to call any time: never starts a second animation loop
@@ -614,7 +871,10 @@ function tick() {  // safe to call any time: never starts a second animation loo
   };
   requestAnimationFrame(loop);
 }
-audio.addEventListener("play", tick);
+audio.addEventListener("play", () => {
+  if (state.practice) { audio.pause(); return toast("Narration is paused while you read aloud."); }
+  stopClock(); tick(); renderTools();
+});
 $("#follow").addEventListener("change", () => {
   store.set("follow", $("#follow").checked);
   if ($("#follow").checked) { state.userScrollUntil = 0; tick(); }
@@ -623,23 +883,418 @@ $("#follow").addEventListener("change", () => {
 });
 audio.addEventListener("seeked", tick);
 audio.addEventListener("timeupdate", () => { if (audio.paused) tick(); });
-audio.addEventListener("pause", saveAudioPos);
+audio.addEventListener("pause", () => { saveAudioPos(); renderTools(); });
 audio.addEventListener("ended", () => {
   saveAudioPos();
-  if (state.book && state.chapter < state.book.chapter_list.length) toast("Chapter finished — press ] for the next one.");
+  if (state.book && state.chapter < state.book.chapter_list.length) toast("Chapter finished. Press ] for the next one.");
 });
 
 reader.addEventListener("click", (e) => {
   const w = e.target.closest(".w");
-  if (!w || !state.timings) return;
+  if (!w) return;
   const i = parseInt(w.dataset.i, 10);
-  const t = state.timings[i];
-  if (!t) return;
-  audio.currentTime = t[0];
-  state.userScrollUntil = 0;
-  audio.play();
+  if (state.view === "practice") {
+    if (!state.practice) { setCursor(i); markStart(); }
+    return;
+  }
+  setCursor(i);
+  const t = state.timings?.[i];
+  if (t && !state.clock) {
+    audio.currentTime = t[0];
+    state.userScrollUntil = 0;
+    audio.play();
+  } else if (state.view === "pacer") {
+    placeBand(true);
+    if (state.clock) { clearTimeout(state.clock.timer); pacerStep(); }
+  } else if (state.view === "speed" && state.clock) {
+    clearTimeout(state.clock.timer); speedStep();
+  }
 });
 ["wheel", "touchmove"].forEach(ev => readerWrap.addEventListener(ev, () => { state.userScrollUntil = Date.now() + 4000; }, { passive: true }));
+
+/* ---------------- Reading modes ---------------- */
+const VIEWS = ["read", "pacer", "speed", "practice"];
+
+function firstVisibleWord() {
+  const top = readerWrap.getBoundingClientRect().top + 60;
+  let lo = 0, hi = state.spans.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (state.spans[mid].getBoundingClientRect().top >= top) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+  }
+  return ans;
+}
+
+function cursorOnScreen() {
+  const el = state.spans[state.cursor];
+  if (!el) return false;
+  const r = el.getBoundingClientRect(), box = readerWrap.getBoundingClientRect();
+  return r.top >= box.top + 50 && r.bottom <= box.bottom;
+}
+
+async function setView(v) {
+  if (!VIEWS.includes(v) || v === state.view) return;
+  if (state.practice) await stopPractice();
+  stopClock();
+  // Start the new mode where the reader is looking, unless the cursor is already on screen.
+  if (state.spans.length && state.view === "read" && !(state.timings && !audio.paused) && !cursorOnScreen()) setCursor(firstVisibleWord());
+  state.view = v;
+  store.set("view", v);
+  document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  $("#pacerBand")?.remove();
+  $("#rsvp").classList.toggle("hidden", v !== "speed");
+  reader.classList.toggle("pickable", v === "practice" || v === "pacer");
+  document.querySelectorAll("#reader .p-start").forEach(x => x.classList.remove("p-start"));
+  if (v === "pacer") placeBand(true);
+  if (v === "speed") showRsvp(state.cursor);
+  if (v === "practice") markStart();
+  if (v === "read" && state.spans[state.cursor]) scrollToSpan(state.spans[state.cursor], false);
+  renderTools();
+}
+
+// Mode-specific controls, shown next to the mode switcher.
+function renderTools() {
+  const t = $("#tools");
+  const narr = state.timings && !audio.paused;
+  if (state.view === "read") { t.innerHTML = ""; return; }
+  if (state.view === "pacer" || state.view === "speed") {
+    const running = !!state.clock;
+    const follows = narr ? `<span class="note">Following the narration</span>` : "";
+    t.innerHTML = `
+      <button type="button" class="playBtn ${running ? "" : "primary"}" id="clockBtn" ${narr ? "disabled" : ""}>${running ? "Pause" : "Start"}</button>
+      <label title="Words per minute">Pace <input id="wpm" type="range" min="${state.view === "speed" ? 150 : 80}" max="${state.view === "speed" ? 700 : 500}" step="10">
+        <span class="num stat" id="wpmVal"></span></label>${follows}`;
+    const wpm = $("#wpm");
+    wpm.value = store.get("wpm." + state.view, state.view === "speed" ? 300 : 220);
+    const show = () => { $("#wpmVal").innerHTML = `<b>${wpm.value}</b> wpm`; store.set("wpm." + state.view, wpm.value); updateRsvpFoot(); };
+    wpm.addEventListener("input", show); show();
+    $("#clockBtn").addEventListener("click", (e) => { e.currentTarget.blur(); toggleClock(); });
+    return;
+  }
+  // practice
+  const p = state.practice;
+  const last = store.get(`practice.${state.book?.book_id}.${state.chapter}`, null);
+  t.innerHTML = p
+    ? `<button type="button" class="danger playBtn recording" id="recBtn"><span class="recDot"></span>Stop</button>
+       <div class="meter" title="Microphone level"><div id="micLevel"></div></div>
+       <span class="stat" id="liveStat">Listening…</span>`
+    : `<button type="button" class="primary playBtn" id="recBtn"><span class="recDot"></span>Start reading aloud</button>
+       <span class="note">${last ? `Last time here: <b>${last.accuracy}%</b>${last.wpm ? ` at <b>${last.wpm}</b> wpm` : ""}` : "Click a word to choose where you'll start"}</span>`;
+  $("#recBtn").addEventListener("click", (e) => { e.currentTarget.blur(); state.practice ? stopPractice() : startPractice(); });
+}
+
+/* ---- Clock shared by Pacer and Speed (used when narration isn't playing) ---- */
+function wpmValue() { return parseFloat($("#wpm")?.value || store.get("wpm." + state.view, 250)); }
+function toggleClock() { state.clock ? stopClock() : startClock(); }
+function stopClock() {
+  if (!state.clock) return;
+  clearTimeout(state.clock.timer);
+  state.clock = null;
+  renderTools();
+  if (state.view === "speed") $("#rsvpHint").classList.remove("hidden");
+}
+function startClock() {
+  if (!state.spans.length) return;
+  if (!audio.paused) audio.pause();
+  if (state.cursor >= state.spans.length - 1) setCursor(0);
+  state.clock = { timer: null };
+  state.userScrollUntil = 0;
+  renderTools();
+  if (state.view === "speed") { $("#rsvpHint").classList.add("hidden"); speedStep(); }
+  else pacerStep();
+}
+
+/* ---- Pacer ---- */
+function computeLines() {
+  const lines = [];
+  let cur = null;
+  state.spans.forEach((s, i) => {
+    const top = s.offsetTop, h = s.offsetHeight;
+    if (!cur || top > cur.top + h * 0.6) { cur = { top, h, first: i, last: i }; lines.push(cur); }
+    else cur.last = i;
+  });
+  return lines;
+}
+function lineOf(i) {
+  const L = state.lines || (state.lines = computeLines());
+  let lo = 0, hi = L.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (L[mid].first <= i) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+function placeBand(jump) {
+  if (state.view !== "pacer" || !state.spans.length) return;
+  const L = state.lines || (state.lines = computeLines());
+  const line = L[lineOf(state.cursor)];
+  if (!line) return;
+  let band = $("#pacerBand");
+  if (!band) { band = document.createElement("div"); band.id = "pacerBand"; reader.appendChild(band); }
+  const lh = parseFloat(getComputedStyle(reader).lineHeight) || line.h * 1.6;
+  if (jump) band.style.transition = "none";
+  band.style.top = (line.top + line.h / 2 - lh / 2) + "px";
+  band.style.height = lh + "px";
+  if (jump) { band.offsetHeight; band.style.transition = ""; }
+  scrollToSpan(state.spans[line.first], !jump);
+}
+function pacerStep() {
+  if (!state.clock) return;
+  const L = state.lines || (state.lines = computeLines());
+  const li = lineOf(state.cursor);
+  const line = L[li];
+  placeBand();
+  const words = line.last - line.first + 1;
+  const ms = Math.max(350, words / wpmValue() * 60000);
+  state.clock.timer = setTimeout(() => {
+    if (!state.clock) return;
+    if (li + 1 >= L.length) { stopClock(); toast("End of the section. Press ] for the next one."); return; }
+    setCursor(L[li + 1].first);
+    pacerStep();
+  }, ms);
+}
+
+/* ---- Speed (one word at a time) ---- */
+function wordText(i) { return state.spans[i]?.textContent || ""; }
+function trailingPunct(i) {  // punctuation right after word i, before the next word
+  let s = "", n = state.spans[i]?.nextSibling;
+  while (n && !(n.classList && n.classList.contains("w"))) {
+    s += n.textContent || "";
+    if (s.length > 6) break;
+    n = n.nextSibling;
+  }
+  return (s.match(/^[^\w\s]*[.,;:!?—…"”’)]+/) || [""])[0].trim();
+}
+function pivotIndex(w) { const n = w.length; return n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : n <= 13 ? 3 : 4; }
+function showRsvp(i) {
+  if (!state.spans.length) return;
+  i = Math.max(0, Math.min(i, state.spans.length - 1));
+  const w = wordText(i), p = pivotIndex(w), tail = trailingPunct(i);
+  const box = $("#rsvpWord");
+  box.querySelector(".l").textContent = w.slice(0, p);
+  box.querySelector(".p").textContent = w[p] || "";
+  box.querySelector(".r").innerHTML = escapeHtml(w.slice(p + 1)) + (tail ? `<span class="tail">${escapeHtml(tail)}</span>` : "");
+  const a = Math.max(0, i - 6), b = Math.min(state.spans.length, i + 7);
+  const ctx = [];
+  for (let k = a; k < b; k++) ctx.push(k === i ? `<mark>${escapeHtml(wordText(k))}</mark>` : escapeHtml(wordText(k)));
+  $("#rsvpCtx").innerHTML = (a > 0 ? "… " : "") + ctx.join(" ") + (b < state.spans.length ? " …" : "");
+  state.rsvpIdx = i;
+  updateRsvpFoot();
+}
+function updateRsvpFoot() {
+  if (state.view !== "speed" || !state.spans.length) return;
+  const i = state.rsvpIdx || 0, n = state.spans.length;
+  $("#rsvpPos").textContent = `${(i + 1).toLocaleString()} / ${n.toLocaleString()}`;
+  $("#rsvpBar").style.width = ((i + 1) / n * 100) + "%";
+  const mins = (n - i) / wpmValue();
+  $("#rsvpLeft").textContent = mins < 1 ? "under a minute left" : `${Math.round(mins)} min left`;
+}
+function speedStep() {
+  if (!state.clock) return;
+  const i = state.cursor;
+  showRsvp(i);
+  const w = wordText(i), tail = trailingPunct(i);
+  let f = 1;
+  if (w.length > 8) f += 0.3;
+  if (/[.!?…]/.test(tail)) f += 1.2; else if (/[,;:—]/.test(tail)) f += 0.6;
+  // A longer pause where a paragraph ends.
+  const nx = state.spans[i + 1];
+  if (nx && nx.closest("p, li, h2, h3, h4, td") !== state.spans[i].closest("p, li, h2, h3, h4, td")) f += 1;
+  state.clock.timer = setTimeout(() => {
+    if (!state.clock) return;
+    if (i + 1 >= state.spans.length) { stopClock(); toast("End of the section. Press ] for the next one."); return; }
+    setCursor(i + 1);
+    speedStep();
+  }, 60000 / wpmValue() * f);
+}
+$("#rsvp").addEventListener("click", () => { if (!(state.timings && !audio.paused)) toggleClock(); });
+
+/* ---- Read aloud ---- */
+function markStart() {
+  document.querySelectorAll("#reader .p-start").forEach(x => x.classList.remove("p-start"));
+  const el = state.spans[state.cursor];
+  if (el && state.view === "practice" && !state.practice) { el.classList.add("p-start"); scrollToSpan(el); }
+}
+function applyMarks() {
+  for (const [i, [kind, heard]] of Object.entries(state.marks)) {
+    const el = state.spans[i];
+    if (!el) continue;
+    el.classList.remove("p-ok", "p-miss", "p-skip", "p-live");
+    el.classList.add("p-" + kind);
+    if (kind === "miss" && heard) el.title = `You said “${heard}”`;
+  }
+}
+function clearMarks() {
+  state.marks = {};
+  state.spans.forEach(el => { el.classList.remove("p-ok", "p-miss", "p-skip", "p-live", "p-next"); if (el.title.startsWith("You said")) el.title = ""; });
+}
+
+const WORKLET = `class Tap extends AudioWorkletProcessor {
+  process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; }
+}
+registerProcessor("tap", Tap);`;
+
+function downsample(buf, from, to = 16000) {
+  if (from === to) return buf;
+  const ratio = from / to, n = Math.floor(buf.length / ratio), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {  // average the samples each output sample covers (cheap low-pass)
+    const a = Math.floor(i * ratio), b = Math.min(buf.length, Math.floor((i + 1) * ratio));
+    let s = 0; for (let k = a; k < b; k++) s += buf[k];
+    out[i] = s / Math.max(1, b - a);
+  }
+  return out;
+}
+
+async function startPractice() {
+  if (!state.book || !state.spans.length) return;
+  if (!navigator.mediaDevices?.getUserMedia) return toast("This browser can't use a microphone here.", 6000);
+  if (!audio.paused) audio.pause();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  } catch (e) {
+    return toast("Microphone blocked. Allow microphone access for this page, then try again.", 7000);
+  }
+  let session;
+  try {
+    session = await api("/api/practice/start", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book_id: state.book.book_id, chapter_num: state.chapter, start_word: state.cursor }) });
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    return toast("Could not start: " + e.message, 6000);
+  }
+  const ctx = new AudioContext();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  const src = ctx.createMediaStreamSource(stream);
+  const tap = new AudioWorkletNode(ctx, "tap");
+  const p = state.practice = { id: session.session_id, stream, ctx, src, tap, chunks: [], sending: false,
+    bookId: state.book.book_id, ch: state.chapter, start: state.cursor, pos: session.pos, t0: Date.now(), level: 0 };
+  tap.port.onmessage = (e) => {
+    p.chunks.push(e.data);
+    let peak = 0; for (const v of e.data) peak = Math.max(peak, Math.abs(v));
+    p.level = Math.max(peak, p.level * 0.9);
+  };
+  src.connect(tap);  // not connected to the speakers: no echo
+  clearMarks();
+  state.spans.forEach(el => el.classList.remove("active", "read"));  // narration highlight off
+  state.activeIdx = -1;
+  document.querySelectorAll("#reader .p-start").forEach(x => x.classList.remove("p-start"));
+  state.spans[state.cursor]?.classList.add("p-next");
+  p.timer = setInterval(() => sendPractice(), 1000);
+  p.meter = setInterval(() => { const m = $("#micLevel"); if (m) m.style.width = Math.min(100, p.level * 140) + "%"; }, 80);
+  renderTools();
+}
+
+function takeAudio(p) {
+  if (!p.chunks.length) return null;
+  const n = p.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
+  let o = 0; for (const c of p.chunks) { all.set(c, o); o += c.length; }
+  p.chunks = [];
+  return downsample(all, p.ctx.sampleRate);
+}
+
+async function sendPractice() {
+  const p = state.practice;
+  if (!p || p.sending) return;
+  const pcm = takeAudio(p);
+  if (!pcm || !pcm.length) return;
+  p.sending = true;
+  try {
+    const v = await api(`/api/practice/${p.id}/audio?since=${p.pos}`, { method: "POST",
+      headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer });
+    if (state.practice !== p) return;
+    showPracticeProgress(v);
+    if (v.done) stopPractice();
+  } catch (e) {
+    if (state.practice === p) { toast("Read aloud stopped: " + e.message, 6000); stopPractice(true); }
+  } finally { p.sending = false; }
+}
+
+function showPracticeProgress(v) {
+  const p = state.practice;
+  for (const [i, kind, heard] of v.status) state.marks[i] = [kind, heard];
+  // Live (not yet final) words, then the next word to read.
+  state.spans.forEach(el => el.classList.remove("p-next", "p-live"));
+  applyMarks();
+  for (let i = v.pos; i < v.tentative; i++) state.spans[i]?.classList.add("p-live");
+  const next = state.spans[v.tentative];
+  if (next) { next.classList.add("p-next"); scrollToSpan(next); }
+  p.pos = v.pos;
+  const secs = Math.round((Date.now() - p.t0) / 1000);
+  const s = $("#liveStat");
+  if (s) s.innerHTML = `<b>${v.accuracy}%</b> correct · ${v.wpm ? `<b>${v.wpm}</b> wpm · ` : ""}${fmtTime(secs)}`;
+}
+
+async function stopPractice(silent) {
+  const p = state.practice;
+  if (!p) return;
+  state.practice = null;
+  clearInterval(p.timer); clearInterval(p.meter);
+  const rest = takeAudio(p);
+  p.stream.getTracks().forEach(t => t.stop());
+  p.ctx.close().catch(() => {});
+  renderTools();
+  state.spans.forEach(el => el.classList.remove("p-next", "p-live"));
+  try {
+    if (rest && rest.length && !silent) {
+      while (p.sending) await new Promise(r => setTimeout(r, 50));
+      await api(`/api/practice/${p.id}/audio?since=${p.pos}`, { method: "POST",
+        headers: { "Content-Type": "application/octet-stream" }, body: rest.buffer }).then(v => {
+          if (state.book?.book_id === p.bookId && state.chapter === p.ch) for (const [i, k, h] of v.status) state.marks[i] = [k, h];
+        });
+    }
+    const sum = await api(`/api/practice/${p.id}/stop`, { method: "POST" });
+    if (silent || state.book?.book_id !== p.bookId || state.chapter !== p.ch) return;
+    for (const i of sum.skips) state.marks[i] = ["skip", ""];
+    for (const m of sum.misses) state.marks[m.i] = ["miss", m.heard];
+    applyMarks();
+    if (sum.pos > p.start) setCursor(Math.min(sum.pos, state.spans.length - 1));
+    showSummary(sum, Math.round((Date.now() - p.t0) / 1000));
+  } catch (e) {
+    if (!silent) toast("Could not finish the session: " + e.message, 6000);
+  }
+}
+
+function fmtTime(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+
+function showSummary(sum, secs) {
+  const read = sum.counts.ok + sum.counts.miss;
+  if (!read) { toast("Nothing was heard. Check the microphone level bar while you read.", 6000); return; }
+  store.set(`practice.${state.book.book_id}.${state.chapter}`, { accuracy: sum.accuracy, wpm: sum.wpm });
+  renderTools();
+  $("#pdSub").textContent = `${currentChapterInfo()?.label || ""}, from “${wordText(sum.start)}”`;
+  $("#pdAcc").textContent = sum.accuracy + "%";
+  $("#pdWpm").textContent = sum.wpm ?? "–";
+  $("#pdWords").textContent = read;
+  $("#pdTime").textContent = fmtTime(secs);
+  const box = $("#pdMisses");
+  box.innerHTML = "";
+  sum.misses.slice(0, 30).forEach(m => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip";
+    b.innerHTML = `${escapeHtml(m.expected)} <i>you said “${escapeHtml(m.heard)}”</i>`;
+    b.addEventListener("click", () => hearWord(m.i));
+    box.appendChild(b);
+  });
+  $("#pdMissWrap").classList.toggle("hidden", !sum.misses.length);
+  $("#pdMissNote").textContent = state.timings ? "Click a word to hear the narrator say it." : "Generate narration for this chapter to hear how each word is said.";
+  $("#pdSkips").textContent = sum.skips.length
+    ? `${sum.skips.length} word${sum.skips.length > 1 ? "s were" : " was"} skipped. They have a dotted underline in the text.`
+    : (sum.misses.length ? "" : "No skipped or misread words.");
+  $("#practiceDlg").showModal();
+}
+
+function hearWord(i) {
+  const el = state.spans[i];
+  if (el) { state.userScrollUntil = 0; scrollToSpan(el); }
+  const t = state.timings?.[i];
+  if (!t) return;
+  audio.currentTime = Math.max(0, t[0] - 0.05);
+  audio.play();
+  const stopAt = t[1] + 0.12;
+  const watch = () => { if (audio.currentTime >= stopAt) { audio.pause(); audio.removeEventListener("timeupdate", watch); } };
+  audio.addEventListener("timeupdate", watch);
+  setTimeout(() => { audio.removeEventListener("timeupdate", watch); if (audio.currentTime >= stopAt - 0.2) audio.pause(); }, (t[1] - t[0]) * 1000 / audio.playbackRate + 600);
+}
+$("#pdClose").addEventListener("click", () => $("#practiceDlg").close());
+$("#pdClear").addEventListener("click", () => { clearMarks(); $("#practiceDlg").close(); markStart(); });
 
 /* ---------------- Companion ---------------- */
 // Describes the wall in the book's own reading order. Internally the filter is
@@ -721,6 +1376,11 @@ function addMsg(role, text, sources, reasoning) {
 }
 
 let indexTimer = null;
+function setAskEnabled() {
+  const off = !state.indexReady || !!state.chatPending;
+  $("#sendBtn").disabled = off;
+  document.querySelectorAll("#quick button").forEach(b => { b.disabled = off; });
+}
 async function watchIndex() {
   clearInterval(indexTimer);
   const bookId = state.book.book_id;
@@ -729,10 +1389,10 @@ async function watchIndex() {
       const st = await api(`/api/books/${bookId}/index`);
       if (st.state === "ready") {
         clearInterval(indexTimer); state.indexReady = true;
-        $("#sendBtn").disabled = !!state.chatPending; return true;
+        setAskEnabled(); return true;
       }
       state.indexReady = false;
-      $("#sendBtn").disabled = true;
+      setAskEnabled();
       if (st.state === "error") { clearInterval(indexTimer); addMsg("system", "Indexing failed: " + st.error); }
       else $("#wallText").textContent = `Indexing book for the companion… ${st.done || 0}/${st.total || "?"}`;
     } catch {}
@@ -741,25 +1401,23 @@ async function watchIndex() {
   if (!(await check())) indexTimer = setInterval(async () => { if (await check()) updateWall(); }, 1500);
 }
 
-$("#chatForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const q = $("#chatInput").value.trim();
+async function ask(q, action) {
   if (!q || !state.book || state.chatPending) return;
   // Snapshot everything now: switching mode/chapter mid-request must not affect it.
   const req = { book_id: state.book.book_id, current_chapter: state.chapter, question: q,
                 mode: state.mode, history: state.history.filter(t => t.chapter <= state.chapter) };
-  $("#chatInput").value = "";
-  addMsg("user", q);
-  const tutor = req.mode === "tutor";
-  const waitText = tutor ? "Reasoning step by step…" : "Thinking…";
+  if (action) req.action = action;
+  addMsg("user", action ? ACTION_LABEL[action] : q);
+  const tutor = req.mode === "tutor" && !action;
+  const waitText = tutor ? "Reasoning step by step…" : action ? "Reading back through the chapters…" : "Thinking…";
   const pending = addMsg("assistant pending", waitText);
   const t0 = Date.now();
   const ticker = setInterval(() => { pending.textContent = `${waitText} ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   const ctrl = new AbortController();
-  const limitMs = tutor ? TUTOR_TIMEOUT_MS : CHAT_TIMEOUT_MS;
+  const limitMs = tutor ? TUTOR_TIMEOUT_MS : action ? ACTION_TIMEOUT_MS : CHAT_TIMEOUT_MS;
   const timer = setTimeout(() => ctrl.abort(), limitMs);
   state.chatPending = true;
-  $("#sendBtn").disabled = true;
+  setAskEnabled();
   try {
     const res = await api("/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -767,9 +1425,11 @@ $("#chatForm").addEventListener("submit", async (e) => {
     pending.remove();
     if (state.book?.book_id !== req.book_id) return;  // another book was opened meanwhile
     addMsg("assistant", res.answer, res.sources, res.reasoning);
-    state.history.push({ role: "user", content: q, chapter: req.current_chapter },
-                       { role: "assistant", content: res.answer, chapter: req.current_chapter });
-    state.history = state.history.slice(-8);
+    if (!action) {
+      state.history.push({ role: "user", content: q, chapter: req.current_chapter },
+                         { role: "assistant", content: res.answer, chapter: req.current_chapter });
+      state.history = state.history.slice(-8);
+    }
   } catch (err) {
     pending.remove();
     const msg = err.name === "AbortError"
@@ -779,10 +1439,18 @@ $("#chatForm").addEventListener("submit", async (e) => {
   } finally {
     clearInterval(ticker); clearTimeout(timer);
     state.chatPending = false;
-    $("#sendBtn").disabled = !state.indexReady;
+    setAskEnabled();
     autoGrow();
   }
+}
+$("#chatForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("#chatInput").value.trim();
+  if (!q || !state.book || state.chatPending) return;
+  $("#chatInput").value = "";
+  ask(q);
 });
+document.querySelectorAll("#quick button").forEach(b => b.addEventListener("click", () => ask(ACTION_LABEL[b.dataset.action], b.dataset.action)));
 $("#chatInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#chatForm").requestSubmit(); }
 });
@@ -814,8 +1482,10 @@ $("#drawerBtn").addEventListener("click", () => {
   const closed = $("#drawer").classList.toggle("closed");
   store.set("drawerOpen", !closed);
   if (!closed) setTimeout(() => $("#chatInput").focus(), 50);
+  setTimeout(() => { state.lines = null; placeBand(true); }, 250);  // the page width changed
 });
-// "Aa" popover: fixation + text size. Closes on outside click or Esc.
+document.querySelectorAll("#viewSeg button").forEach(b => b.addEventListener("click", (e) => { e.currentTarget.blur(); setView(b.dataset.view); }));
+// "Aa" popover. Closes on outside click or Esc.
 function setViewPanel(open) {
   $("#viewPanel").classList.toggle("hidden", !open);
   $("#viewBtn").setAttribute("aria-expanded", String(open));
@@ -847,21 +1517,56 @@ rate.value = store.get("rate", 1);
 const applyRate = () => { audio.playbackRate = parseFloat(rate.value); $("#rateVal").textContent = parseFloat(rate.value).toFixed(2) + "×"; store.set("rate", rate.value); };
 rate.addEventListener("input", applyRate); applyRate();
 
-const fixation = $("#fixation");
-fixation.value = store.get("fixation", 0.4);
-let fixTimer;
-$("#fixVal").textContent = parseFloat(fixation.value).toFixed(2);
-fixation.addEventListener("input", () => {
-  store.set("fixation", fixation.value);
-  $("#fixVal").textContent = parseFloat(fixation.value).toFixed(2);
-  clearTimeout(fixTimer);
-  fixTimer = setTimeout(rerenderChapter, 250);
-});
+/* ---- Display settings ---- */
+const FACES = { sans: "inherit", serif: "Georgia, 'Times New Roman', serif", wide: "Verdana, Tahoma, sans-serif",
+                round: "'Comic Sans MS', 'Comic Neue', 'Segoe Print', sans-serif" };
+const DISPLAY_DEFAULTS = { bionic: true, fixation: 0.4, fontSize: 19, face: "sans", ls: 0, ws: 0, lh: 1.9, page: "night" };
+const display = Object.assign({}, DISPLAY_DEFAULTS, store.get("display", {}));
+if (store.get("fixation", null) !== null && !store.get("display", null)) display.fixation = parseFloat(store.get("fixation"));
+if (store.get("fontSize", null) !== null && !store.get("display", null)) display.fontSize = parseFloat(store.get("fontSize"));
 
-const fontSize = $("#fontSize");
-fontSize.value = store.get("fontSize", 19);
-const applyFont = () => { reader.style.fontSize = fontSize.value + "px"; $("#sizeVal").textContent = fontSize.value; store.set("fontSize", fontSize.value); };
-fontSize.addEventListener("input", applyFont); applyFont();
+function applyDisplay(relayout = true) {
+  store.set("display", display);
+  reader.classList.toggle("plain", !display.bionic);
+  reader.style.fontSize = display.fontSize + "px";
+  reader.style.setProperty("--face", FACES[display.face]);
+  reader.style.setProperty("--ls", display.ls ? display.ls + "em" : "normal");
+  reader.style.setProperty("--ws", display.ws ? display.ws + "em" : "normal");
+  reader.style.setProperty("--lh", display.lh);
+  $("#rsvpWord").style.setProperty("--face", FACES[display.face]);
+  $("#stage").dataset.page = display.page;
+  $("#bionicOn").checked = display.bionic;
+  $("#fixation").value = display.fixation; $("#fixation").disabled = !display.bionic;
+  $("#fixVal").textContent = parseFloat(display.fixation).toFixed(2);
+  $("#fontSize").value = display.fontSize; $("#sizeVal").textContent = display.fontSize;
+  $("#ls").value = display.ls; $("#lsVal").textContent = (+display.ls).toFixed(2).replace(/\.?0+$/, "") || "0";
+  $("#ws").value = display.ws; $("#wsVal").textContent = (+display.ws).toFixed(2).replace(/\.?0+$/, "") || "0";
+  $("#lh").value = display.lh; $("#lhVal").textContent = (+display.lh).toFixed(1);
+  document.querySelectorAll("#faceSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.face === display.face)));
+  document.querySelectorAll("#pageSw button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.page === display.page)));
+  if (relayout) { state.lines = null; placeBand(true); }
+}
+let fixTimer;
+$("#fixation").addEventListener("input", (e) => {
+  display.fixation = parseFloat(e.target.value); applyDisplay(false);
+  clearTimeout(fixTimer); fixTimer = setTimeout(rerenderChapter, 250);
+});
+$("#bionicOn").addEventListener("change", (e) => { display.bionic = e.target.checked; applyDisplay(); });
+for (const [id, key] of [["fontSize", "fontSize"], ["ls", "ls"], ["ws", "ws"], ["lh", "lh"]])
+  $("#" + id).addEventListener("input", (e) => { display[key] = parseFloat(e.target.value); applyDisplay(); });
+document.querySelectorAll("#faceSeg button").forEach(b => b.addEventListener("click", () => { display.face = b.dataset.face; applyDisplay(); }));
+document.querySelectorAll("#pageSw button").forEach(b => b.addEventListener("click", () => { display.page = b.dataset.page; applyDisplay(false); }));
+$("#dysBtn").addEventListener("click", () => {
+  Object.assign(display, { face: "wide", ls: 0.06, ws: 0.2, lh: 2.2, page: display.page === "night" || display.page === "dusk" ? "mist" : display.page,
+                           fontSize: Math.max(display.fontSize, 20) });
+  applyDisplay();
+});
+$("#resetView").addEventListener("click", () => {
+  const fixChanged = display.fixation !== DISPLAY_DEFAULTS.fixation;
+  Object.assign(display, DISPLAY_DEFAULTS); applyDisplay();
+  if (fixChanged) rerenderChapter();
+});
+window.addEventListener("resize", () => { state.lines = null; clearTimeout(window._rz); window._rz = setTimeout(() => placeBand(true), 150); });
 
 {
   const saved = store.get("voice", "bm_george");
@@ -873,21 +1578,41 @@ $("#ttsSpeed").addEventListener("change", () => store.set("ttsSpeed", $("#ttsSpe
 if (store.get("drawerOpen", false)) $("#drawer").classList.remove("closed");
 $("#follow").checked = store.get("follow", true);
 
+/* ---- Keyboard ---- */
+function togglePlay() {
+  if (state.view === "practice") { state.practice ? stopPractice() : startPractice(); return; }
+  const clockMode = state.view === "pacer" || state.view === "speed";
+  if (clockMode && (state.clock || !audio.src)) { toggleClock(); return; }
+  if (audio.src) audio.paused ? audio.play() : audio.pause();
+}
+function step(dir) {
+  if ((state.view === "pacer" || state.view === "speed") && audio.paused) {  // narration not playing: move the mode
+    if (state.view === "pacer") {
+      const L = state.lines || (state.lines = computeLines());
+      const li = Math.max(0, Math.min(L.length - 1, lineOf(state.cursor) + dir));
+      setCursor(L[li].first); placeBand();
+    } else { setCursor(state.cursor + dir * 10); showRsvp(state.cursor); }
+    return;
+  }
+  if (audio.src) audio.currentTime = Math.max(0, audio.currentTime + 5 * dir);
+}
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { setViewPanel(false); return; }
+  if ($("#practiceDlg").open) return;
   // Space must not re-press a focused button (e.g. Regenerate) or flip a checkbox: it means play/pause.
   const spaceTarget = e.target.closest("button, input[type=range], input[type=checkbox]");
   if (e.code === "Space" && spaceTarget && !e.target.closest("#drawer, #viewPanel")) {
     e.preventDefault(); spaceTarget.blur();
-    if (audio.src) audio.paused ? audio.play() : audio.pause();
+    togglePlay();
     return;
   }
   if (e.target.closest("input, textarea, select, audio, button")) return;
-  if (e.code === "Space") { e.preventDefault(); if (audio.src) audio.paused ? audio.play() : audio.pause(); }
-  else if (e.key === "ArrowRight" && audio.src) audio.currentTime += 5;
-  else if (e.key === "ArrowLeft" && audio.src) audio.currentTime = Math.max(0, audio.currentTime - 5);
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowRight") step(1);
+  else if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "]") $("#nextBtn").click();
   else if (e.key === "[") $("#prevBtn").click();
+  else if (/^[1-4]$/.test(e.key) && state.book && !e.ctrlKey && !e.altKey && !e.metaKey) setView(VIEWS[+e.key - 1]);
 });
 window.addEventListener("beforeunload", saveAudioPos);
 
@@ -896,10 +1621,19 @@ function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp
 state.mode = ["strict", "discussion", "tutor"].includes(store.get("mode", "strict")) ? store.get("mode", "strict") : "strict";
 document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
 setModeStatus();
+applyDisplay(false);
 renderGenBox();
+setAskEnabled();
+{
+  const v = store.get("view", "read");
+  state.view = "read";
+  document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === "read")));
+  state.pendingView = VIEWS.includes(v) && v !== "practice" ? v : "read";  // never reopen into the microphone
+}
 
 loadLibrary()
   .catch(err => toast("Could not load library: " + err.message))
+  .then(() => { if (state.book && state.pendingView !== "read") setView(state.pendingView); })
   .then(resumeActiveJob)
   .then(() => api("/api/health"))
   .then(h => {

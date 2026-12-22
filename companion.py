@@ -32,6 +32,7 @@ MODES = ("strict", "discussion", "tutor")
 # Tutor answers reason first ("think": True), so they take longer and need more context.
 TUTOR_TIMEOUT = float(os.environ.get("BIONIC_TUTOR_TIMEOUT", "240"))
 TUTOR_NUM_CTX = int(os.environ.get("BIONIC_TUTOR_CTX", "6144"))
+ACTION_TIMEOUT = float(os.environ.get("BIONIC_ACTION_TIMEOUT", "150"))  # Recap / Who's who / Key terms
 
 # --------------------------------------------------------------------------- #
 # Prompts
@@ -90,6 +91,92 @@ of this material beyond {here}.
 7. End with one short check-your-understanding question.
 Keep it ADHD-friendly: short paragraphs, no filler, bold only the key term.
 """
+
+# Quick actions: preset requests answered with the STRICT rules, but with
+# passages picked for the task instead of by similarity to a question.
+ACTIONS = {
+    "recap": """
+TASK: "Previously on…" recap for a reader picking the book up again.
+Write two parts, using only the passages:
+**So far**: 3 to 5 bullets with the main story (or argument) up to {here}, oldest first.
+**Where you left off**: 2 or 3 bullets on the most recent passages.
+For this task, ignore the 4-bullet limit above. No predictions about what comes next.""",
+    "cast": """
+TASK: "Who's who" so far.
+List the people (and any important groups or places) who have appeared up to {here}, most important first, at most 10, one line each: **Name**: who they are and how they relate to the others, only as the passages show it. Skip anyone the passages don't describe.
+For this task, ignore the 4-bullet limit above.""",
+    "terms": """
+TASK: key terms so far.
+List the key terms, concepts, symbols or formulas introduced up to {here}, at most 10, one line each: **Term**: a plain-language definition taken from the passages (write math in LaTeX, $...$). Skip anything the passages don't define.
+For this task, ignore the 4-bullet limit above.""",
+}
+ACTION_QUERIES = {
+    "recap": "the main events, what happened, decisions and turning points",
+    "terms": "definition of a key term or concept, is defined as, we call, formula",
+}
+_NAME_RE = re.compile(r"\b[A-Z][a-z]+(?:[-'’][A-Z]?[a-z]+)*\b")
+
+
+def frequent_names(chapters: list[dict], current_chapter: int, top: int = 14) -> list[str]:
+    """Capitalised words that never appear in lower case, most frequent first.
+
+    Only chapters up to `current_chapter` are read, so the list can't spoil anything.
+    """
+    text = "\n".join(c.get("clean_text", "") for c in chapters if int(c["chapter_num"]) <= current_chapter)
+    lower = set(re.findall(r"\b[a-z][a-z'’-]*\b", text))
+    counts: dict[str, int] = {}
+    for w in (re.sub(r"['’]s$", "", m) for m in _NAME_RE.findall(text)):
+        if w.lower() not in lower:
+            counts[w] = counts.get(w, 0) + 1
+    return [w for w, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n >= 2][:top]
+
+
+def recent_passages(book_id: str, chapters: list[dict], current_chapter: int, n: int = 8) -> list[dict]:
+    """Evenly spaced chunks from the last few sections up to current_chapter."""
+    nums = sorted(int(c["chapter_num"]) for c in chapters if int(c["chapter_num"]) <= current_chapter)
+    lo = nums[max(0, len(nums) - 3)] if nums else current_chapter
+    col = get_collection()
+    res = col.get(where={"$and": [{"book_id": book_id}, {"chapter_num": {"$lte": int(current_chapter)}},
+                                  {"chapter_num": {"$gte": int(lo)}}]}, include=["documents", "metadatas"])
+    items = sorted(({"text": d, "chapter_num": int(m["chapter_num"]), "chunk_index": int(m["chunk_index"]),
+                     "distance": 0.0} for d, m in zip(res["documents"], res["metadatas"])
+                    if int(m["chapter_num"]) <= current_chapter),
+                   key=lambda h: (h["chapter_num"], h["chunk_index"]))
+    if len(items) <= n:
+        return items
+    # Weight towards the section being read: half the picks come from its last chunks.
+    cur = [h for h in items if h["chapter_num"] == current_chapter]
+    keep_cur = cur[-(n // 2):] if cur else []
+    rest = [h for h in items if h not in keep_cur]
+    step = max(1, len(rest) // (n - len(keep_cur)))
+    return rest[::step][: n - len(keep_cur)] + keep_cur
+
+
+# (similar passages, recent passages) per action. About 8 passages keep the
+# prompt near 2.5k tokens: the chat runs with num_ctx 4096, and on a 4 GB card
+# qwen3:4b is partly on the CPU, so a full context is slow.
+ACTION_MIX = {"recap": (3, 5), "cast": (6, 2), "terms": (5, 3)}
+
+
+def action_passages(action: str, book_id: str, chapters: list[dict], current_chapter: int) -> tuple[list[dict], str]:
+    """(passages, extra prompt text) for a quick action."""
+    extra = ""
+    k_similar, n_recent = ACTION_MIX[action]
+    if action == "cast":
+        names = frequent_names(chapters, current_chapter)
+        query = " ".join(names) or "characters and how they are related"
+        hits = retrieve(book_id, query, current_chapter, k=k_similar)
+        if names:
+            extra = "\nNames seen so far (most mentioned first): " + ", ".join(names)
+    else:
+        hits = retrieve(book_id, ACTION_QUERIES[action], current_chapter, k=k_similar)
+    seen = {(h["chapter_num"], h["chunk_index"]) for h in hits}
+    for h in recent_passages(book_id, chapters, current_chapter, n=n_recent):
+        if (h["chapter_num"], h["chunk_index"]) not in seen:
+            hits.append(h)
+    hits.sort(key=lambda h: (h["chapter_num"], h["chunk_index"]))
+    return hits, extra
+
 
 # --------------------------------------------------------------------------- #
 # ChromaDB
@@ -291,10 +378,11 @@ def strip_reasoning(content: str) -> str:
     return content.strip()
 
 
-def _ollama_chat(model: str, messages: list[dict], think: bool = False) -> tuple[str, str]:
+def _ollama_chat(model: str, messages: list[dict], think: bool = False,
+                 timeout: float | None = None) -> tuple[str, str]:
     """Return (answer, reasoning). With think=True the model reasons first
     (Ollama's top-level "think" flag) and the reasoning comes back separately."""
-    timeout = TUTOR_TIMEOUT if think else OLLAMA_TIMEOUT
+    timeout = timeout or (TUTOR_TIMEOUT if think else OLLAMA_TIMEOUT)
     payload = {
         "model": model,
         "messages": messages,
@@ -366,6 +454,7 @@ def ask(
     mode: str = "strict",
     history: list[dict] | None = None,
     model: str = DEFAULT_MODEL,
+    action: str | None = None,
 ) -> dict:
     """Answer a question about the book without spoilers past `current_chapter`.
 
@@ -374,6 +463,8 @@ def ask(
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
+    if action is not None and action not in ACTIONS:
+        raise ValueError(f"action must be one of {tuple(ACTIONS)}")
     by_num = {int(c["chapter_num"]): c for c in chapters}
     if int(current_chapter) not in by_num:
         raise ValueError(f"Unknown chapter {current_chapter}")
@@ -381,8 +472,12 @@ def ask(
     reading_total = sum(1 for c in chapters if c.get("reading_num"))
     position, here = _position(by_num[current_chapter], reading_total)
 
+    extra = ""
     try:
-        hits = retrieve(book_id, question, current_chapter)
+        if action:
+            hits, extra = action_passages(action, book_id, chapters, current_chapter)
+        else:
+            hits = retrieve(book_id, question, current_chapter)
     except GPUBusy as exc:
         raise CompanionError(str(exc), 503)
     except requests.RequestException as exc:
@@ -393,12 +488,16 @@ def ask(
         return c.get("label") or c.get("title") or f"Section {num}"
 
     passages = "\n\n".join(f"[{label(h['chapter_num'])}] {h['text']}" for h in hits) or "(no passages found)"
+    if action:  # quick actions always use the strict, passages-only rules
+        mode = "strict"
     template = {"strict": STRICT_PROMPT, "discussion": DISCUSSION_PROMPT, "tutor": TUTOR_PROMPT}[mode]
     system = template.format(title=book_title, position=position, here=here)
+    if action:
+        system += ACTIONS[action].format(here=here) + extra
     system += f"\n\nPASSAGES (only up to and including {here}):\n{passages}"
 
     messages = [{"role": "system", "content": system}]
-    for turn in (history or [])[-6:]:
+    for turn in ([] if action else (history or [])[-6:]):
         # Answers given further into the book would leak spoilers.
         if turn.get("chapter") is not None and int(turn["chapter"]) > current_chapter:
             continue
@@ -415,7 +514,9 @@ def ask(
                                   json={"model": EMBED_BACKEND.split(":", 1)[1], "keep_alive": 0}, timeout=10)
                 except requests.RequestException:
                     pass
-            answer, reasoning = _ollama_chat(model, messages, think=(mode == "tutor"))
+            # Quick actions read ~8 passages: allow longer than a normal question.
+            answer, reasoning = _ollama_chat(model, messages, think=(mode == "tutor"),
+                                             timeout=max(OLLAMA_TIMEOUT, ACTION_TIMEOUT) if action else None)
     except GPUBusy as exc:
         raise CompanionError(str(exc), 503)
 

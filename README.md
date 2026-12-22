@@ -1,10 +1,28 @@
 # Bionic Reader
 
-A local, offline-capable reader for ADHD-friendly **Bionic Reading**, with
-word-synced neural narration (Kokoro + Faster-Whisper) and a **spoiler-free**
-book companion (ChromaDB + Ollama).
+A local, offline reading studio. Read books, papers and PDFs the way that works for you:
+bionic or plain text, a line-by-line pacer, one-word-at-a-time speed reading, or read aloud
+and have the app follow your voice. Narration highlights every word as it's spoken (Kokoro +
+Faster-Whisper), and a **spoiler-free** companion (ChromaDB + Ollama) answers questions about
+what you've read so far. Made with ADHD and dyslexic readers in mind, useful for anyone.
 
-![Reading Anna Karenina: bionic text with the spoken word highlighted, companion chat open](docs/screenshot.png)
+![Pacer mode on Anna Karenina: the current line in focus, the spoken word highlighted, companion open](docs/screenshot.png)
+
+## Reading modes
+
+Switch with the bar at the top of the page, or keys **1**–**4**.
+
+| Mode | What it does |
+|---|---|
+| **Read** | Scroll and read. With narration, the spoken word is highlighted and the page follows it. |
+| **Pacer** | A guide moves down the page line by line at your pace (80–500 wpm) and dims everything else. With narration playing, it follows the voice instead. |
+| **Speed** | One word at a time in the centre of the screen (150–700 wpm), with a marked focus letter, longer pauses at punctuation and paragraph ends, and the surrounding words below. Also follows narration. |
+| **Read aloud** | Read to the app through your microphone. It follows your voice, marks each word read correctly, misread (with what it heard) or skipped, and ends with a summary: accuracy, words a minute and the words to look at again. Click one to hear the narrator say it. |
+
+**Aa** (display) holds the text options: bionic bolding on or off, fixation, size, four fonts
+(Sans, Serif, Wide, Round), letter, word and line spacing, and six page colours (two dark, sepia,
+paper, and blue or green tints that work as coloured overlays). **Dyslexia-friendly** sets a wide
+font, extra spacing and a tinted page in one click.
 
 Everything runs on your own machine: no accounts, no cloud APIs. Built and tested on Windows 11
 with Python 3.12 and a 4 GB GPU; the commands below are PowerShell.
@@ -62,7 +80,9 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
 - Click any word to jump the audio there. The spoken word is highlighted and the page follows it
   (scrolling yourself pauses that for 4 s). Untick **Follow** to freeze both the highlight and the
   page; tick it again to jump back to the spoken word.
-- Shortcuts: **Space** play/pause, **← / →** ±5 s, **[ / ]** previous/next chapter.
+- Shortcuts: **Space** play/pause (in Pacer and Speed without narration: start/pause the mode;
+  in Read aloud: start/stop), **← / →** ±5 s (Pacer: a line, Speed: 10 words), **[ / ]**
+  previous/next chapter, **1–4** reading modes.
 - **Companion ⇥** opens the chat. The chapter selector sets the spoiler wall: retrieval only
   returns passages from chapters 1 to the one you're on.
   - **Strict recap**: answers only from those passages, and says so when someone hasn't appeared yet.
@@ -71,6 +91,10 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
     defines each symbol from the passages, and breaks derivations into numbered steps. The model
     reasons first (`"think": true`), so answers take longer (up to `$env:BIONIC_TUTOR_TIMEOUT`,
     default 240 s). Its reasoning appears in a collapsible **Reasoning** box above the answer.
+  - Quick buttons: **Recap so far** ("previously on…" plus where you left off), **Who's who**
+    (people met so far; names are counted from the chapters you've read) and **Key terms**
+    (definitions so far). They use the strict, passages-only rules and take about a minute on a
+    4 GB GPU (limit `$env:BIONIC_ACTION_TIMEOUT`, default 150 s).
 - Formulas (`$…$`, `$$…$$`) render with KaTeX in both the reader and the chat. KaTeX is
   vendored in `static/vendor/katex`, so it works offline.
 
@@ -100,11 +124,18 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
 | `audio_sync.py` | Kokoro TTS → 24 kHz wav → 16 kHz ndarray → Faster-Whisper word timings → aligned to book words |
 | `companion.py` | ChromaDB index (`chroma_db/`) + Ollama chat behind the spoiler wall |
 | `gpu.py` | Shared GPU lock, CUDA cache clearing, Ollama model eviction |
+| `practice.py` | Read aloud: CPU Whisper on the microphone stream, aligned to the book's words (ok / misread / skipped) |
 | `app.py` | FastAPI backend; frontend is `static/index.html` |
 
 Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), `chroma_db/`.
 
 ## Notes
+
+- **Read aloud uses no VRAM**: it runs its own Whisper `base.en` on the CPU (int8, about 0.5 s per
+  pass), so the companion keeps the GPU. The browser sends 16 kHz audio once a second; words are
+  final about 1–2 s after you say them. Names Whisper can't spell (capitalised words that never
+  appear in lower case) are matched loosely, and numbers are never marked wrong. Your voice is
+  processed in memory only and never saved.
 
 - **4 GB VRAM**: only audio stages that really run on CUDA claim the GPU (see VRAM priority below).
   CPU stages never block chat and never evict Ollama.

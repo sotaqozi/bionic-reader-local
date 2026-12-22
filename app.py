@@ -1,7 +1,7 @@
 """FastAPI backend for the ADHD-friendly Bionic Reader.
 
 Run from inside `bionic reading/`:
-    ..\\Scripts\\uvicorn.exe app:app --reload
+    uvicorn app:app
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 import audio_sync
 import companion
 import gpu
+import practice
 from bionic import to_bionic_html, tokenize_words
 from ingestion import mark_matter, parse_book
 
@@ -459,6 +460,7 @@ class ChatRequest(BaseModel):
     mode: str = "strict"
     history: list[dict] = []
     model: str | None = None
+    action: str | None = None  # recap / cast / terms quick actions
 
 
 @app.post("/api/chat")
@@ -478,6 +480,7 @@ def chat(req: ChatRequest):
             mode=req.mode,
             history=req.history,
             model=req.model or companion.DEFAULT_MODEL,
+            action=req.action,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -485,3 +488,46 @@ def chat(req: ChatRequest):
         raise HTTPException(exc.status, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"Companion error: {type(exc).__name__}: {exc}")
+
+
+# --------------------------------------------------------------------------- #
+# Read-aloud practice (Whisper on the CPU: no VRAM, never blocks the companion)
+# --------------------------------------------------------------------------- #
+class PracticeStart(BaseModel):
+    book_id: str
+    chapter_num: int = Field(..., ge=1)
+    start_word: int = Field(0, ge=0)
+
+
+@app.post("/api/practice/start")
+def practice_start(req: PracticeStart):
+    book = load_book(req.book_id)
+    ch = get_chapter(book, req.chapter_num)
+    words = tokenize_words(ch["clean_text"], _is_md(ch))
+    if not words:
+        raise HTTPException(400, "This section has no words to read aloud.")
+    if req.start_word >= len(words):
+        raise HTTPException(400, "The start word is past the end of this section.")
+    s = practice.start(words, req.start_word)
+    return s.view()
+
+
+@app.post("/api/practice/{session_id}/audio")
+async def practice_audio(session_id: str, request: Request, since: int = 0):
+    s = practice.get(session_id)
+    if s is None:
+        raise HTTPException(404, "Practice session not found (it may have timed out).")
+    raw = await request.body()
+    if len(raw) > 16000 * 4 * 10:
+        raise HTTPException(413, "Send at most 10 s of audio per request.")
+    s.add_audio(practice.pcm_from_bytes(raw))
+    await run_in_threadpool(s.process)  # skipped if a transcription is already running
+    return s.view(since)
+
+
+@app.post("/api/practice/{session_id}/stop")
+def practice_stop(session_id: str):
+    summary = practice.stop(session_id)
+    if summary is None:
+        raise HTTPException(404, "Practice session not found (it may have timed out).")
+    return summary
