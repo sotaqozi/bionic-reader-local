@@ -52,7 +52,8 @@ docling-tools models download layout tableformer code_formula
 ```
 
 For the companion, install [Ollama](https://ollama.com), keep it running and pull the two models
-behind its **Fast** / **Accurate** switch (about 2.7 and 2.5 GB):
+behind its **Fast** / **Accurate** switch, plus `qwen3:4b` for the Accurate Study tutor
+(about 2.7, 2.5 and 2.5 GB):
 
 ```powershell
 ollama pull qwen3.5:2b
@@ -60,6 +61,10 @@ ollama pull qwen3.5:2b
 
 ```powershell
 ollama pull qwen3:4b-instruct
+```
+
+```powershell
+ollama pull qwen3:4b
 ```
 
 On a 4 GB GPU, turn on flash attention and an 8-bit KV cache so more of each model fits in VRAM
@@ -96,20 +101,21 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
 - Shortcuts: **Space** play/pause (in Pacer and Speed without narration: start/pause the mode;
   in Read aloud: start/stop), **← / →** ±5 s (Pacer: a line, Speed: 10 words), **[ / ]**
   previous/next chapter, **1–4** reading modes.
-- **Companion ⇥** opens the chat. **Fast** (`qwen3.5:2b`) answers in seconds but makes more
-  factual slips; **Accurate** (`qwen3:4b-instruct`) is more reliable and slower. Measured on a
-  4 GB RTX 3050 Ti: a question 5–25 s (Fast) or 13–26 s (Accurate), Recap and Who's who 8–22 s or
-  35–45 s. Switching loads the other model in the background and unloads the first; only one fits.
-  Avoid the plain `qwen3:4b` tag: it is the Thinking build and reasons even with thinking off
-  (over a minute per answer). The chapter selector sets the spoiler wall: retrieval only
+- **Companion ⇥** opens the chat. **Accurate** (`qwen3:4b-instruct`, the default) and **Fast**
+  (`qwen3.5:2b`) take about the same time on a free 4 GB RTX 3050 Ti: a question 10–17 s, Recap
+  and Who's who 17–29 s. Fast uses less VRAM (1.9 vs 2.4 GB) but makes more slips, such as saying
+  a character "hasn't appeared yet" when they have. Switching loads the other model in the
+  background and unloads the first; only one fits. Avoid the plain `qwen3:4b` tag for questions:
+  it is the Thinking build and reasons even with thinking off (50–125 s per answer). The chapter selector sets the spoiler wall: retrieval only
   returns passages from chapters 1 to the one you're on.
   - **Strict recap**: answers only from those passages, and says so when someone hasn't appeared yet.
   - **Literary discussion**: themes and symbolism, never later plot.
   - **Study tutor**: for textbooks and papers. Explains in plain language with an analogy,
-    defines each symbol from the passages, and breaks derivations into numbered steps. With **Fast**, the
-    model reasons first (`"think": true`) and its reasoning appears in a collapsible **Reasoning**
-    box above the answer; this takes about 2 minutes (limit `$env:BIONIC_TUTOR_TIMEOUT`, default
-    240 s). **Accurate** answers in about a minute, without a reasoning box.
+    defines each symbol from the passages, and breaks derivations into numbered steps. The model
+    reasons first and its reasoning appears in a collapsible **Reasoning** box above the answer:
+    about 60 s with Fast, 85 s with Accurate (which uses the Thinking build `qwen3:4b`; limit
+    `$env:BIONIC_TUTOR_TIMEOUT`, default 240 s). A game or another app using VRAM can push it
+    past the limit.
   - Quick buttons: **Recap so far** ("previously on…" plus where you left off), **Who's who**
     (people met so far; names are counted from the chapters you've read) and **Key terms**
     (definitions so far). They use the strict, passages-only rules and take about a minute on a
@@ -191,8 +197,7 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
   and anything before it.
 - Other settings: `$env:BIONIC_FAST_MODEL` (default `qwen3.5:2b`), `$env:BIONIC_ACCURATE_MODEL`
   (default `qwen3:4b-instruct`), `$env:BIONIC_FAST_TUTOR_MODEL` / `$env:BIONIC_ACCURATE_TUTOR_MODEL`
-  (Study tutor; Fast shows its reasoning, Accurate doesn't unless you set a thinking model such as
-  `qwen3:4b` and have the VRAM), `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
+  (Study tutor; defaults `qwen3.5:2b` and `qwen3:4b`, both show their reasoning), `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
 
 ## License

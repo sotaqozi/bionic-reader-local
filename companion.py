@@ -26,16 +26,17 @@ DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:4b")
 # reasoning in the Study tutor, but makes more factual slips. Accurate uses
 # qwen3:4b-instruct: not the default `qwen3:4b` tag, which is the Thinking
 # build and reasons even with thinking off (~2000 hidden tokens, over a minute
-# per answer). On a 4 GB GPU the Thinking build with the tutor's 6k context
-# took over 240 s, so the Accurate tutor answers without a reasoning box.
-# With more VRAM, set BIONIC_ACCURATE_TUTOR_MODEL=qwen3:4b to get it back.
+# per answer). The Study tutor in Accurate uses that Thinking build on purpose:
+# its reasoning is shown, and it takes about 85 s on a free 4 GB GPU (it can
+# time out when a game or another app holds VRAM). To skip the reasoning, set
+# BIONIC_ACCURATE_TUTOR_MODEL=qwen3:4b-instruct (about 40 s).
 PROFILES = {
     "fast": os.environ.get("BIONIC_FAST_MODEL", "qwen3.5:2b"),
     "accurate": os.environ.get("BIONIC_ACCURATE_MODEL", "qwen3:4b-instruct"),
 }
 TUTOR_MODELS = {
     "fast": os.environ.get("BIONIC_FAST_TUTOR_MODEL", PROFILES["fast"]),
-    "accurate": os.environ.get("BIONIC_ACCURATE_TUTOR_MODEL", PROFILES["accurate"]),
+    "accurate": os.environ.get("BIONIC_ACCURATE_TUTOR_MODEL", DEFAULT_MODEL),
 }
 EMBED_BACKEND = os.environ.get("BIONIC_EMBED", "default")
 

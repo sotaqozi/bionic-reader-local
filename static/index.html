@@ -433,8 +433,8 @@
       <div class="titleRow">
         <h3>Book companion</h3>
         <div class="seg" id="profileSeg" role="group" aria-label="Answer speed">
-          <button type="button" data-profile="fast" aria-pressed="true">Fast</button>
-          <button type="button" data-profile="accurate" aria-pressed="false">Accurate</button>
+          <button type="button" data-profile="fast" aria-pressed="false">Fast</button>
+          <button type="button" data-profile="accurate" aria-pressed="true">Accurate</button>
         </div>
       </div>
       <div class="seg modes" role="group" aria-label="Companion mode">
@@ -1491,7 +1491,7 @@ const PROFILE_TEXT = {
   accurate: "fewer mistakes, slower",
 };
 let profileModels = { fast: "qwen3.5:2b", accurate: "qwen3:4b-instruct" };
-let tutorModels = { fast: "qwen3.5:2b", accurate: "qwen3:4b-instruct" };
+let tutorModels = { fast: "qwen3.5:2b", accurate: "qwen3:4b" };
 function warmModel() {
   if (state.indexReady && !state.chatPending)
     api("/api/companion/warm", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -1664,7 +1664,7 @@ state.mode = ["strict", "discussion", "tutor"].includes(store.get("mode", "stric
 document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
 setModeStatus();
 applyDisplay(false);
-setProfile(store.get("profile", "fast"));
+setProfile(store.get("profile", "accurate"));
 renderGenBox();
 setAskEnabled();
 {
