@@ -16,8 +16,62 @@ In short:
 - **PDFs** with formulas, tables and figures, plus a Study tutor mode for textbooks and papers.
 
 I develop and test it on Windows 11 with Python 3.12 and a 4 GB GPU. The commands below
-are PowerShell. Install and Start are all you need to get going; everything after that goes into
-the details.
+are PowerShell.
+
+Made by **sotaqozi**. Coded to [my playlist on Spotify](https://open.spotify.com/playlist/53tBfjqFZedeOjlCjKK9I3).
+
+## Quick start
+
+1. Install Python 3.12 and [Ollama](https://ollama.com), then follow **Install** below
+   (a venv, `pip install -r requirements.txt`, and `ollama pull` for the companion models).
+2. Run `uvicorn app:app` and open http://127.0.0.1:8000.
+3. Click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
+4. Pick a mode in the bar above the text (or press **1**–**4**), click **Generate narration** to
+   hear the chapter, and open **Companion ⇥** to ask about what you've read.
+
+## How it works
+
+Everything is one FastAPI server (`app.py`) and one page (`static/index.html`). The page talks to
+the server over a small JSON API; the heavy work happens in a few Python modules, each with one
+job.
+
+```mermaid
+flowchart LR
+    UI["Browser<br/>static/index.html"] -->|JSON API| APP["app.py<br/>FastAPI"]
+    APP --> ING["ingestion.py<br/>txt / epub / pdf (docling)"]
+    APP --> BIO["bionic.py<br/>bionic HTML"]
+    APP --> AUD["audio_sync.py<br/>Kokoro voice + Whisper timings"]
+    APP --> COMP["companion.py<br/>spoiler-free Q&A"]
+    APP --> PRAC["practice.py<br/>read-aloud tracking"]
+    COMP --> CHROMA[("chroma_db/<br/>ChromaDB")]
+    COMP --> OLL["Ollama<br/>qwen3 models"]
+    AUD --> GPU["gpu.py<br/>shares the GPU"]
+    COMP --> GPU
+    ING --> BOOKS[("books/")]
+    AUD --> CACHE[("cache/<br/>wav + word timings")]
+```
+
+What happens on each action:
+
+- **Adding a book**: `ingestion.py` splits it into chapters and saves them to `books/`. PDFs go
+  through docling, which keeps headings, tables, formulas and figures. The book is then indexed
+  in ChromaDB, chapter by chapter, for the companion.
+- **Opening a chapter**: `bionic.py` turns the text into HTML with every word in its own span, so
+  the page can bold, highlight, pace or flash words without asking the server again. The Pacer
+  and Speed modes run entirely in the browser.
+- **Generate narration**: a background job runs Kokoro to speak the chapter, then Faster-Whisper
+  to find when each word is said, and matches those words back to the book's words. The wav and
+  timings are cached in `cache/`, so a chapter is only narrated once. `gpu.py` makes sure Whisper
+  and the chat model don't fight over a 4 GB GPU.
+- **Asking the companion**: `companion.py` searches ChromaDB only in chapters up to the one you're
+  on (the spoiler wall), puts the best passages into a prompt and asks a local model in Ollama.
+  The Fast / Accurate switch picks which model.
+- **Read aloud**: the browser sends your microphone audio once a second. `practice.py` runs a
+  small Whisper on the CPU (so the GPU stays free), and lines up what it heard with the book's
+  words to mark each one as read, misread or skipped. Audio is kept in memory only.
+
+Nothing leaves your machine except the one-time model downloads (Hugging Face for Kokoro and
+Whisper, Ollama for the chat models, docling's PDF models).
 
 ![Pacer mode on Anna Karenina: the current line in focus, the spoken word highlighted, companion open](docs/screenshot.png)
 
@@ -211,6 +265,11 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
   (Study tutor; defaults `qwen3.5:2b` and `qwen3:4b`, both show their reasoning),
   `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
+
+## Credits
+
+Made by **sotaqozi**. Most of it was written with
+[this playlist](https://open.spotify.com/playlist/53tBfjqFZedeOjlCjKK9I3) on.
 
 ## License
 
