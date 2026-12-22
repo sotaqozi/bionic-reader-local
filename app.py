@@ -235,6 +235,8 @@ def health():
         "whisper_device": audio_sync._whisper_device()[0],
         "ollama": companion.ollama_status(),
         "default_model": companion.DEFAULT_MODEL,
+        "profiles": companion.PROFILES,
+        "tutor_models": companion.TUTOR_MODELS,
     }
 
 
@@ -461,6 +463,30 @@ class ChatRequest(BaseModel):
     history: list[dict] = []
     model: str | None = None
     action: str | None = None  # recap / cast / terms quick actions
+    profile: str | None = None  # fast / accurate (companion.PROFILES)
+
+
+class WarmRequest(BaseModel):
+    profile: str
+    mode: str = "strict"
+
+
+@app.post("/api/companion/warm")
+def companion_warm(req: WarmRequest):
+    """Preload the chosen model in the background so the first answer isn't slow."""
+    try:
+        companion.model_for(req.profile)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    def run():
+        try:
+            companion.warm(req.profile, req.mode)
+        except Exception as exc:  # busy GPU or Ollama offline: the question will load it
+            print(f"[companion] warm-up of {req.profile} skipped: {exc}", flush=True)
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"warming": companion.model_for(req.profile, req.mode)}
 
 
 @app.post("/api/chat")
@@ -479,7 +505,7 @@ def chat(req: ChatRequest):
             current_chapter=req.current_chapter,
             mode=req.mode,
             history=req.history,
-            model=req.model or companion.DEFAULT_MODEL,
+            model=req.model or companion.model_for(req.profile, req.mode),
             action=req.action,
         )
     except ValueError as exc:

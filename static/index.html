@@ -247,7 +247,9 @@
     display: flex; flex-direction: column; transition: margin-right .2s, visibility .2s; }
   #drawer.closed { margin-right: -381px; visibility: hidden; }  /* hidden: no tabbing into a closed drawer */
   #drawer .head { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); }
-  #drawer .head h3 { margin: 0 0 10px; font-size: 14px; color: var(--strong); font-weight: 650; }
+  #drawer .head h3 { margin: 0; font-size: 14px; color: var(--strong); font-weight: 650; }
+  #drawer .titleRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  #drawer .titleRow .seg button { flex: none; padding: 3px 10px; font-size: 12px; }
   #drawer .seg { display: flex; }
   #drawer .seg button { flex: 1; padding: 6px 4px; font-size: 12.5px; }
   .modeStatus { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 1.4em; line-height: 1.45; }
@@ -428,7 +430,13 @@
 
   <aside id="drawer" class="closed">
     <div class="head">
-      <h3>Book companion</h3>
+      <div class="titleRow">
+        <h3>Book companion</h3>
+        <div class="seg" id="profileSeg" role="group" aria-label="Answer speed">
+          <button type="button" data-profile="fast" aria-pressed="true">Fast</button>
+          <button type="button" data-profile="accurate" aria-pressed="false">Accurate</button>
+        </div>
+      </div>
       <div class="seg modes" role="group" aria-label="Companion mode">
         <button type="button" data-mode="strict" class="on" title="Answers only from chapters you've read">Strict recap</button>
         <button type="button" data-mode="discussion" title="Themes & symbolism, never future plot">Discussion</button>
@@ -542,6 +550,7 @@ const state = {
 const CHAT_TIMEOUT_MS = 120000;   // server gives Ollama 90 s; this is the outer guard
 const TUTOR_TIMEOUT_MS = 270000;  // tutor reasons first: server allows 240 s
 const ACTION_TIMEOUT_MS = 170000; // quick actions: server allows 150 s
+const ACCURATE_TIMEOUT_MS = 260000; // Accurate: server allows 240 s
 const MODE_TEXT = {
   strict: "Strict recap: answers only from passages you've read.",
   discussion: "Literary discussion: themes & symbolism, never future plot.",
@@ -1407,14 +1416,17 @@ async function ask(q, action) {
   const req = { book_id: state.book.book_id, current_chapter: state.chapter, question: q,
                 mode: state.mode, history: state.history.filter(t => t.chapter <= state.chapter) };
   if (action) req.action = action;
+  req.profile = state.profile;
   addMsg("user", action ? ACTION_LABEL[action] : q);
   const tutor = req.mode === "tutor" && !action;
-  const waitText = tutor ? "Reasoning step by step…" : action ? "Reading back through the chapters…" : "Thinking…";
+  const waitText = (tutor ? "Reasoning step by step…" : action ? "Reading back through the chapters…" : "Thinking…")
+                 + (req.profile === "accurate" ? " (Accurate can take a minute or two)" : "");
   const pending = addMsg("assistant pending", waitText);
   const t0 = Date.now();
   const ticker = setInterval(() => { pending.textContent = `${waitText} ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   const ctrl = new AbortController();
-  const limitMs = tutor ? TUTOR_TIMEOUT_MS : action ? ACTION_TIMEOUT_MS : CHAT_TIMEOUT_MS;
+  const limitMs = tutor ? TUTOR_TIMEOUT_MS : req.profile === "accurate" ? ACCURATE_TIMEOUT_MS
+                : action ? ACTION_TIMEOUT_MS : CHAT_TIMEOUT_MS;
   const timer = setTimeout(() => ctrl.abort(), limitMs);
   state.chatPending = true;
   setAskEnabled();
@@ -1465,9 +1477,39 @@ $("#chatInput").addEventListener("input", autoGrow);
 document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", (e) => {
   e.preventDefault();
   document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x === b));
+  const wasTutor = state.mode === "tutor";
   state.mode = b.dataset.mode;
   store.set("mode", state.mode);
   setModeStatus();
+  if (wasTutor !== (state.mode === "tutor") && tutorModels[state.profile] !== profileModels[state.profile]) warmModel();
+}));
+
+// Fast / Accurate: which local model answers. Only one fits on a 4 GB GPU at a time;
+// the server unloads the other when you switch.
+const PROFILE_TEXT = {
+  fast: "answers in seconds, makes more slips",
+  accurate: "fewer mistakes, slower",
+};
+let profileModels = { fast: "qwen3.5:2b", accurate: "qwen3:4b-instruct" };
+let tutorModels = { fast: "qwen3.5:2b", accurate: "qwen3:4b-instruct" };
+function warmModel() {
+  if (state.indexReady && !state.chatPending)
+    api("/api/companion/warm", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: state.profile, mode: state.mode }) }).catch(() => {});
+}
+function setProfile(p) {
+  state.profile = p === "accurate" ? "accurate" : "fast";
+  store.set("profile", state.profile);
+  document.querySelectorAll("#profileSeg button").forEach(b => {
+    b.setAttribute("aria-pressed", String(b.dataset.profile === state.profile));
+    const p = b.dataset.profile, tm = tutorModels[p] !== profileModels[p] ? ` (Study tutor: ${tutorModels[p]})` : "";
+    b.title = `${profileModels[p]}${tm}: ${PROFILE_TEXT[p]}`;
+  });
+}
+document.querySelectorAll("#profileSeg button").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.profile === state.profile) return;
+  setProfile(b.dataset.profile);
+  warmModel();  // load the model now, while the reader types, instead of on the first question
 }));
 
 /* ---------------- Controls ---------------- */
@@ -1622,6 +1664,7 @@ state.mode = ["strict", "discussion", "tutor"].includes(store.get("mode", "stric
 document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
 setModeStatus();
 applyDisplay(false);
+setProfile(store.get("profile", "fast"));
 renderGenBox();
 setAskEnabled();
 {
@@ -1638,8 +1681,11 @@ loadLibrary()
   .then(() => api("/api/health"))
   .then(h => {
     if (!h) return;
-    if (!h.ollama.online) addMsg("system", "Ollama is not reachable at localhost:11434. The companion needs the Ollama app (or `ollama serve`).");
-    else if (!h.ollama.models.some(m => m.startsWith(h.default_model))) addMsg("system", `Model ${h.default_model} not found. Run: ollama pull ${h.default_model}`);
+    if (h.profiles) { profileModels = h.profiles; tutorModels = h.tutor_models || h.profiles; setProfile(state.profile); }
+    if (!h.ollama.online) { addMsg("system", "Ollama is not reachable at localhost:11434. The companion needs the Ollama app (or `ollama serve`)."); return; }
+    const have = (m) => h.ollama.models.some(x => x === m || x === m + ":latest");
+    const missing = [...new Set([...Object.values(profileModels), ...Object.values(tutorModels)])].filter(m => !have(m));
+    if (missing.length) addMsg("system", `Some companion models aren't installed. Run: ${missing.map(m => "ollama pull " + m).join(", ")}`);
   }).catch(() => {});
 </script>
 </body>

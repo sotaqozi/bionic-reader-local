@@ -22,6 +22,21 @@ from gpu import OLLAMA_TIMEOUT, OLLAMA_URL, GPUBusy, ollama_section
 BASE_DIR = Path(__file__).resolve().parent
 CHROMA_DIR = BASE_DIR / "chroma_db"
 DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:4b")
+# The companion's speed switch. qwen3.5:2b answers in seconds and can show its
+# reasoning in the Study tutor, but makes more factual slips. Accurate uses
+# qwen3:4b-instruct: not the default `qwen3:4b` tag, which is the Thinking
+# build and reasons even with thinking off (~2000 hidden tokens, over a minute
+# per answer). On a 4 GB GPU the Thinking build with the tutor's 6k context
+# took over 240 s, so the Accurate tutor answers without a reasoning box.
+# With more VRAM, set BIONIC_ACCURATE_TUTOR_MODEL=qwen3:4b to get it back.
+PROFILES = {
+    "fast": os.environ.get("BIONIC_FAST_MODEL", "qwen3.5:2b"),
+    "accurate": os.environ.get("BIONIC_ACCURATE_MODEL", "qwen3:4b-instruct"),
+}
+TUTOR_MODELS = {
+    "fast": os.environ.get("BIONIC_FAST_TUTOR_MODEL", PROFILES["fast"]),
+    "accurate": os.environ.get("BIONIC_ACCURATE_TUTOR_MODEL", PROFILES["accurate"]),
+}
 EMBED_BACKEND = os.environ.get("BIONIC_EMBED", "default")
 
 CHUNK_CHARS = 1000
@@ -33,6 +48,9 @@ MODES = ("strict", "discussion", "tutor")
 TUTOR_TIMEOUT = float(os.environ.get("BIONIC_TUTOR_TIMEOUT", "240"))
 TUTOR_NUM_CTX = int(os.environ.get("BIONIC_TUTOR_CTX", "6144"))
 ACTION_TIMEOUT = float(os.environ.get("BIONIC_ACTION_TIMEOUT", "150"))  # Recap / Who's who / Key terms
+# The accurate model only partly fits on a 4 GB GPU: loading it plus a long
+# prompt can take a few minutes the first time.
+ACCURATE_TIMEOUT = float(os.environ.get("BIONIC_ACCURATE_TIMEOUT", "240"))
 
 # --------------------------------------------------------------------------- #
 # Prompts
@@ -374,6 +392,37 @@ def ollama_status() -> dict:
         return {"online": False, "error": str(exc), "models": []}
 
 
+def model_for(profile: str | None, mode: str = "strict") -> str:
+    if profile is None:
+        return DEFAULT_MODEL
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {tuple(PROFILES)}")
+    return TUTOR_MODELS[profile] if mode == "tutor" else PROFILES[profile]
+
+
+def warm(profile: str, mode: str = "strict") -> None:
+    """Load a profile's model ahead of the first question (and unload the others)."""
+    model = model_for(profile, mode)
+    with ollama_section(queue_s=0.5):  # never wait behind narration for a warm-up
+        _unload_other_profiles(model)
+        requests.post(f"{OLLAMA_URL}/api/generate",
+                      json={"model": model, "keep_alive": "10m", "options": {"num_ctx": 4096}}, timeout=(5, 300))
+
+
+def _unload_other_profiles(model: str) -> None:
+    """Free VRAM for `model`: a 4 GB card can't hold both companion models."""
+    try:
+        loaded = [m["name"] for m in requests.get(f"{OLLAMA_URL}/api/ps", timeout=3).json().get("models", [])]
+    except Exception:
+        return
+    for name in loaded:
+        if name != model and (name in PROFILES.values() or name in TUTOR_MODELS.values()):
+            try:
+                requests.post(f"{OLLAMA_URL}/api/generate", json={"model": name, "keep_alive": 0}, timeout=10)
+            except requests.RequestException:
+                pass
+
+
 def strip_reasoning(content: str) -> str:
     """Remove <think>…</think> blocks, a reasoning preamble that has only a
     closing tag, and an unterminated <think> tail."""
@@ -420,6 +469,9 @@ def _ollama_chat(model: str, messages: list[dict], think: bool = False,
     r = post()
     if r.status_code == 400 and "think" in r.text.lower():
         payload.pop("think")  # model without thinking support
+        # The larger tutor context only makes room for reasoning; without it,
+        # 4096 keeps more of the model on a small GPU.
+        payload["options"]["num_ctx"] = 4096
         r = post()
     if r.status_code == 404:
         raise CompanionError(f"Model {model} isn't installed in Ollama. Run: ollama pull {model}", 503)
@@ -522,9 +574,12 @@ def ask(
                                   json={"model": EMBED_BACKEND.split(":", 1)[1], "keep_alive": 0}, timeout=10)
                 except requests.RequestException:
                     pass
+            _unload_other_profiles(model)
             # Quick actions read ~8 passages: allow longer than a normal question.
-            answer, reasoning = _ollama_chat(model, messages, think=(mode == "tutor"),
-                                             timeout=max(OLLAMA_TIMEOUT, ACTION_TIMEOUT) if action else None)
+            timeout = max(OLLAMA_TIMEOUT, ACTION_TIMEOUT) if action else None
+            if model in (PROFILES["accurate"], DEFAULT_MODEL) and mode != "tutor":
+                timeout = max(timeout or 0, ACCURATE_TIMEOUT)
+            answer, reasoning = _ollama_chat(model, messages, think=(mode == "tutor"), timeout=timeout)
     except GPUBusy as exc:
         raise CompanionError(str(exc), 503)
 

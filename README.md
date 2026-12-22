@@ -51,10 +51,23 @@ models once (about 1.3 GB), after which PDF parsing works offline:
 docling-tools models download layout tableformer code_formula
 ```
 
-For the companion, install [Ollama](https://ollama.com), keep it running and pull the model:
+For the companion, install [Ollama](https://ollama.com), keep it running and pull the two models
+behind its **Fast** / **Accurate** switch (about 2.7 and 2.5 GB):
 
 ```powershell
-ollama pull qwen3:4b
+ollama pull qwen3.5:2b
+```
+
+```powershell
+ollama pull qwen3:4b-instruct
+```
+
+On a 4 GB GPU, turn on flash attention and an 8-bit KV cache so more of each model fits in VRAM
+(then restart Ollama):
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", "1", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
 ```
 
 Kokoro voices and the Whisper `base.en` model download from Hugging Face on first use, then work
@@ -83,14 +96,20 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
 - Shortcuts: **Space** play/pause (in Pacer and Speed without narration: start/pause the mode;
   in Read aloud: start/stop), **← / →** ±5 s (Pacer: a line, Speed: 10 words), **[ / ]**
   previous/next chapter, **1–4** reading modes.
-- **Companion ⇥** opens the chat. The chapter selector sets the spoiler wall: retrieval only
+- **Companion ⇥** opens the chat. **Fast** (`qwen3.5:2b`) answers in seconds but makes more
+  factual slips; **Accurate** (`qwen3:4b-instruct`) is more reliable and slower. Measured on a
+  4 GB RTX 3050 Ti: a question 5–25 s (Fast) or 13–26 s (Accurate), Recap and Who's who 8–22 s or
+  35–45 s. Switching loads the other model in the background and unloads the first; only one fits.
+  Avoid the plain `qwen3:4b` tag: it is the Thinking build and reasons even with thinking off
+  (over a minute per answer). The chapter selector sets the spoiler wall: retrieval only
   returns passages from chapters 1 to the one you're on.
   - **Strict recap**: answers only from those passages, and says so when someone hasn't appeared yet.
   - **Literary discussion**: themes and symbolism, never later plot.
   - **Study tutor**: for textbooks and papers. Explains in plain language with an analogy,
-    defines each symbol from the passages, and breaks derivations into numbered steps. The model
-    reasons first (`"think": true`), so answers take longer (up to `$env:BIONIC_TUTOR_TIMEOUT`,
-    default 240 s). Its reasoning appears in a collapsible **Reasoning** box above the answer.
+    defines each symbol from the passages, and breaks derivations into numbered steps. With **Fast**, the
+    model reasons first (`"think": true`) and its reasoning appears in a collapsible **Reasoning**
+    box above the answer; this takes about 2 minutes (limit `$env:BIONIC_TUTOR_TIMEOUT`, default
+    240 s). **Accurate** answers in about a minute, without a reasoning box.
   - Quick buttons: **Recap so far** ("previously on…" plus where you left off), **Who's who**
     (people met so far; names are counted from the chapters you've read) and **Key terms**
     (definitions so far). They use the strict, passages-only rules and take about a minute on a
@@ -170,7 +189,10 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
 - Chapters are labelled in reading order: front and back matter (Imprint, Colophon…) aren't
   counted, so "Chapter 1" is the book's first real chapter. The spoiler wall covers that chapter
   and anything before it.
-- Other settings: `$env:OLLAMA_MODEL` (default `qwen3:4b`), `$env:OLLAMA_URL`,
+- Other settings: `$env:BIONIC_FAST_MODEL` (default `qwen3.5:2b`), `$env:BIONIC_ACCURATE_MODEL`
+  (default `qwen3:4b-instruct`), `$env:BIONIC_FAST_TUTOR_MODEL` / `$env:BIONIC_ACCURATE_TUTOR_MODEL`
+  (Study tutor; Fast shows its reasoning, Accurate doesn't unless you set a thinking model such as
+  `qwen3:4b` and have the VRAM), `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
 
 ## License
