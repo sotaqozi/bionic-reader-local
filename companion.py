@@ -110,6 +110,13 @@ TASK: key terms so far.
 List the key terms, concepts, symbols or formulas introduced up to {here}, at most 10, one line each: **Term**: a plain-language definition taken from the passages (write math in LaTeX, $...$). Skip anything the passages don't define.
 For this task, ignore the 4-bullet limit above.""",
 }
+# The user turn for a quick action: an explicit request, so small models
+# don't treat the button label as small talk.
+ACTION_ASK = {
+    "recap": "Write the \"Previously on…\" recap described in TASK, from the passages.",
+    "cast": "Write the \"Who's who\" list described in TASK, from the passages.",
+    "terms": "Write the key terms list described in TASK, from the passages.",
+}
 ACTION_QUERIES = {
     "recap": "the main events, what happened, decisions and turning points",
     "terms": "definition of a key term or concept, is defined as, we call, formula",
@@ -494,6 +501,7 @@ def ask(
     system = template.format(title=book_title, position=position, here=here)
     if action:
         system += ACTIONS[action].format(here=here) + extra
+        question = ACTION_ASK[action]
     system += f"\n\nPASSAGES (only up to and including {here}):\n{passages}"
 
     messages = [{"role": "system", "content": system}]
