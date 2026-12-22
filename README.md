@@ -1,31 +1,25 @@
 # Bionic Reader
 
-A local, offline reading studio. Read books, papers and PDFs the way that works for you:
-bionic or plain text, a line-by-line pacer, one-word-at-a-time speed reading, or read aloud
-and have the app follow your voice. Narration highlights every word as it's spoken (Kokoro +
-Faster-Whisper), and a **spoiler-free** companion (ChromaDB + Ollama) answers questions about
-what you've read so far. Made with ADHD and dyslexic readers in mind, useful for anyone.
+A reading app for long books, papers and PDFs that runs entirely on your own computer: no
+accounts, no cloud, no API keys.
+
+In short:
+
+- **Four ways to read**: plain or bionic text, a pacer that walks down the page line by line,
+  one-word-at-a-time speed reading, and a read-aloud mode that listens to you and marks what you
+  skipped or misread.
+- **Narration** with word-by-word highlighting (Kokoro for the voice, Faster-Whisper to line the
+  words up).
+- **A spoiler-free companion** you can ask about the book. It only sees the chapters you've
+  already read (ChromaDB + a local model in Ollama).
+- **Display options** for dyslexic readers: wider fonts, extra spacing, tinted pages.
+- **PDFs** with formulas, tables and figures, plus a Study tutor mode for textbooks and papers.
+
+I develop and test it on Windows 11 with Python 3.12 and a 4 GB GPU. The commands below
+are PowerShell. Install and Start are all you need to get going; everything after that goes into
+the details.
 
 ![Pacer mode on Anna Karenina: the current line in focus, the spoken word highlighted, companion open](docs/screenshot.png)
-
-## Reading modes
-
-Switch with the bar at the top of the page, or keys **1**–**4**.
-
-| Mode | What it does |
-|---|---|
-| **Read** | Scroll and read. With narration, the spoken word is highlighted and the page follows it. |
-| **Pacer** | A guide moves down the page line by line at your pace (80–500 wpm) and dims everything else. With narration playing, it follows the voice instead. |
-| **Speed** | One word at a time in the centre of the screen (150–700 wpm), with a marked focus letter, longer pauses at punctuation and paragraph ends, and the surrounding words below. Also follows narration. |
-| **Read aloud** | Read to the app through your microphone. It follows your voice, marks each word read correctly, misread (with what it heard) or skipped, and ends with a summary: accuracy, words a minute and the words to look at again. Click one to hear the narrator say it. |
-
-**Aa** (display) holds the text options: bionic bolding on or off, fixation, size, four fonts
-(Sans, Serif, Wide, Round), letter, word and line spacing, and six page colours (two dark, sepia,
-paper, and blue or green tints that work as coloured overlays). **Dyslexia-friendly** sets a wide
-font, extra spacing and a tinted page in one click.
-
-Everything runs on your own machine: no accounts, no cloud APIs. Built and tested on Windows 11
-with Python 3.12 and a 4 GB GPU; the commands below are PowerShell.
 
 ## Install
 
@@ -37,8 +31,8 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 ```
 
-Optional: Whisper aligns words much faster on an NVIDIA GPU. Install the CUDA 12 runtime libraries
-into the venv (see **Devices** under Notes):
+Optional: with an NVIDIA GPU, Whisper lines up the words much faster. Install the CUDA 12
+runtime libraries into the venv (see **Devices** under Notes):
 
 ```powershell
 pip install nvidia-cublas-cu12 nvidia-cuda-runtime-cu12
@@ -75,8 +69,8 @@ On a 4 GB GPU, turn on flash attention and an 8-bit KV cache so more of each mod
 [Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
 ```
 
-Kokoro voices and the Whisper `base.en` model download from Hugging Face on first use, then work
-offline.
+Kokoro voices and the Whisper `base.en` model come from Hugging Face the first time they're
+needed; after that, nothing goes online.
 
 ## Start
 
@@ -86,7 +80,23 @@ uvicorn app:app
 
 Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
 
-## Using it
+## Reading modes
+
+Switch with the bar at the top of the page, or keys **1**–**4**.
+
+| Mode | What it does |
+|---|---|
+| **Read** | Scroll and read. With narration, the spoken word is highlighted and the page follows it. |
+| **Pacer** | A guide moves down the page line by line at your pace (80–500 wpm) and dims everything else. With narration playing, it follows the voice instead. |
+| **Speed** | One word at a time in the centre of the screen (150–700 wpm), with a marked focus letter, longer pauses at punctuation and paragraph ends, and the surrounding words below. Also follows narration. |
+| **Read aloud** | Read to the app through your microphone. It follows your voice, marks each word read correctly, misread (with what it heard) or skipped, and ends with a summary: accuracy, words a minute and the words to look at again. Click one to hear the narrator say it. |
+
+**Aa** (display) holds the text options: bionic bolding on or off, fixation, size, four fonts
+(Sans, Serif, Wide, Round), letter, word and line spacing, and six page colours (two dark, sepia,
+paper, and blue or green tints that work as coloured overlays). **Dyslexia-friendly** sets a wide
+font, extra spacing and a tinted page in one click.
+
+## Narration, shortcuts and the companion
 
 - **Generate narration** synthesizes the current chapter, then aligns every word. Chapters marked ♪
   already have audio cached in `cache/<book_id>/`. Pick a voice from the **Voice** list: British
@@ -106,8 +116,9 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
   and Who's who 17–29 s. Fast uses less VRAM (1.9 vs 2.4 GB) but makes more slips, such as saying
   a character "hasn't appeared yet" when they have. Switching loads the other model in the
   background and unloads the first; only one fits. Avoid the plain `qwen3:4b` tag for questions:
-  it is the Thinking build and reasons even with thinking off (50–125 s per answer). The chapter selector sets the spoiler wall: retrieval only
-  returns passages from chapters 1 to the one you're on.
+  it is the Thinking build and reasons even with thinking off (50–125 s per answer).
+  The chapter selector sets the spoiler wall: retrieval only returns passages from chapters 1 to
+  the one you're on.
   - **Strict recap**: answers only from those passages, and says so when someone hasn't appeared yet.
   - **Literary discussion**: themes and symbolism, never later plot.
   - **Study tutor**: for textbooks and papers. Explains in plain language with an analogy,
@@ -118,7 +129,7 @@ Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `
     past the limit.
   - Quick buttons: **Recap so far** ("previously on…" plus where you left off), **Who's who**
     (people met so far; names are counted from the chapters you've read) and **Key terms**
-    (definitions so far). They use the strict, passages-only rules and take about a minute on a
+    (definitions so far). They use the strict, passages-only rules and take 17–29 s on a free
     4 GB GPU (limit `$env:BIONIC_ACTION_TIMEOUT`, default 150 s).
 - Formulas (`$…$`, `$$…$$`) render with KaTeX in both the reader and the chat. KaTeX is
   vendored in `static/vendor/katex`, so it works offline.
@@ -197,7 +208,8 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
   and anything before it.
 - Other settings: `$env:BIONIC_FAST_MODEL` (default `qwen3.5:2b`), `$env:BIONIC_ACCURATE_MODEL`
   (default `qwen3:4b-instruct`), `$env:BIONIC_FAST_TUTOR_MODEL` / `$env:BIONIC_ACCURATE_TUTOR_MODEL`
-  (Study tutor; defaults `qwen3.5:2b` and `qwen3:4b`, both show their reasoning), `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
+  (Study tutor; defaults `qwen3.5:2b` and `qwen3:4b`, both show their reasoning),
+  `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
 
 ## License
