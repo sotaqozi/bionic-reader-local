@@ -159,13 +159,61 @@
   #reader pre.code code { background: none; padding: 0; }
 
   /* Empty state */
-  .empty { max-width: 520px; margin: 14vh auto 0; color: var(--ink-soft); line-height: 1.65; font-size: 16px; }
-  .empty h2 { font-size: 26px !important; margin-bottom: .5em !important; }
+  .empty { max-width: 640px; margin: 10vh auto 0; color: var(--ink-soft); line-height: 1.6; font-size: 16px; }
+  .empty h2 { font-size: 26px !important; margin-bottom: .3em !important; }
   .empty h2 b { color: var(--mark); }
-  .empty ul { list-style: none; padding: 0 !important; margin: 1.2em 0 1.6em !important; display: grid; gap: 10px; }
-  .empty li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
-  .empty li strong { color: var(--ink-strong); font-weight: 600; }
-  .empty .keys { font-size: 13px; }
+  .empty > p { margin: 0 0 1em !important; }
+  .empty .startBtns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  .empty .startBtns button { padding: 8px 16px; font-size: 14px; }
+  .empty ul { list-style: none; padding: 0 !important; margin: 0 0 24px !important; display: grid;
+    grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .empty li { display: flex; flex-direction: column; gap: 2px; margin: 0 !important; }
+  .empty li .art { width: 100%; height: auto; aspect-ratio: 132 / 72; margin-bottom: 8px; }
+  .empty li strong { color: var(--ink-strong); font-weight: 600; font-size: 15px; }
+  .empty li span:last-child { font-size: 13px; line-height: 1.4; }
+  .empty .keys { font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  @media (max-width: 600px) { .empty { margin-top: 4vh; } .empty ul { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ---------- Pictures (welcome screen and guide) ----------
+     Small SVG sketches of each feature. Outside the page they use the chrome colours;
+     on the page (#stage) they follow the chosen page theme. */
+  .art { display: block; width: 132px; height: 72px; flex: none; overflow: hidden; border-radius: 10px;
+    background: var(--a-bg); border: 1px solid var(--a-edge);
+    --a-bg: #1b1f26; --a-edge: var(--line); --a-ln: #3b4452; --a-tx: var(--ui); --a-hi: var(--accent);
+    --a-mk: var(--lamp); --a-dim: rgba(10,12,16,.74); }
+  #stage .art { --a-bg: var(--page); --a-edge: var(--rule); --a-ln: color-mix(in srgb, var(--ink-soft) 50%, transparent);
+    --a-tx: var(--ink-strong); --a-hi: var(--hi); --a-mk: var(--mark); --a-dim: var(--dim); }
+  .art .ln { fill: var(--a-ln); } .art .hi { fill: var(--a-hi); } .art .mk { fill: var(--a-mk); }
+  .art .tx { fill: var(--a-tx); } .art .dim { fill: var(--a-dim); }
+  .art .st { fill: none; stroke: var(--a-tx); stroke-linecap: round; stroke-linejoin: round; }
+  .art .mks { fill: none; stroke: var(--a-mk); } .art .ok { stroke: var(--ok); } .art .bad { stroke: var(--bad); }
+  .art text { font-family: inherit; }
+
+  /* ---------- Guide (first-run tour, reopened with ?) ---------- */
+  #helpBtn { width: 32px; padding: 6px 0; font-weight: 700; }
+  #tour[hidden] { display: none; }
+  #tour .catch { position: fixed; inset: 0; z-index: 100; }
+  #tour.free .catch { background: rgba(5,7,10,.66); }
+  #tour .hole { position: fixed; z-index: 101; pointer-events: none; border-radius: 12px;
+    box-shadow: 0 0 0 200vmax rgba(5,7,10,.66); outline: 2px solid var(--accent); outline-offset: 2px;
+    transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+  #tour.free .hole { display: none; }
+  #tour .card { position: fixed; z-index: 102; width: min(330px, calc(100vw - 24px)); padding: 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.55); transition: left .2s ease, top .2s ease; }
+  #tour .visual { display: flex; justify-content: center; margin-bottom: 12px; }
+  #tour .visual .art { width: 100%; height: auto; aspect-ratio: 132 / 72; max-width: 220px; }
+  #tour .modeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; width: 100%; }
+  #tour .modeGrid figure { margin: 0; }
+  #tour .modeGrid .art { max-width: none; }
+  #tour .modeGrid figcaption { font-size: 12px; color: var(--strong); margin-top: 4px; font-weight: 600; }
+  #tour .modeGrid kbd { margin-right: 4px; }
+  #tour h3 { margin: 0 0 4px; font-size: 16px; color: var(--strong); font-weight: 650; }
+  #tour p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ui); }
+  #tour .foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  #tour .dots { display: flex; gap: 5px; margin-right: auto; }
+  #tour .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  #tour .dots i.on { background: var(--accent); width: 18px; border-radius: 4px; }
   kbd { font: 12px/1 Consolas, monospace; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--rule);
     background: var(--code); color: var(--ink-strong); }
 
@@ -314,7 +362,10 @@
   @media (max-width: 600px) {  /* phones: two compact header rows, player stacked */
     header { padding: 8px 10px; gap: 8px; }
     header h1, header .spacer { display: none; }
-    header > .group:first-of-type { flex: 1 1 100%; }
+    header > * { order: 2; }
+    /* First row: book picker, Add book and the guide button; second row: chapters, Aa, Companion. */
+    header > .group:first-of-type { order: 0; flex: 1 1 calc(100% - 40px); }
+    #helpBtn { order: 1; }
     #bookSel { flex: 1; width: auto; }
     .nav { flex: 1; }
     #chapterSel { flex: 1; width: auto; }
@@ -390,6 +441,7 @@
     </div>
   </div>
   <button id="drawerBtn" aria-controls="drawer">Companion ⇥</button>
+  <button id="helpBtn" class="ghost" title="How to use this app (?)" aria-label="How to use this app">?</button>
 </header>
 
 <main>
@@ -409,14 +461,18 @@
     <article id="reader">
       <div class="empty">
         <h2>Read <b>your</b> way</h2>
-        <p>Add a <strong>.txt</strong>, <strong>.epub</strong> or <strong>.pdf</strong> to start. Everything stays on this computer.</p>
+        <p>Add a <strong>.txt</strong>, <strong>.epub</strong> or <strong>.pdf</strong>. It stays on this computer.</p>
+        <div class="startBtns">
+          <button type="button" class="primary" data-act="add">+ Add a book</button>
+          <button type="button" data-act="tour">Show me around</button>
+        </div>
         <ul>
-          <li><strong>Read</strong><span>Bionic or plain text, with narration that highlights each word.</span></li>
-          <li><strong>Pacer</strong><span>A guide moves down the page line by line and dims the rest.</span></li>
-          <li><strong>Speed</strong><span>One word at a time, from 150 to 700 words a minute.</span></li>
-          <li><strong>Read aloud</strong><span>Read to the app; it follows your voice and marks words you skip or misread.</span></li>
+          <li><span data-art="read"></span><strong>Read</strong><span>Narration lights up each word</span></li>
+          <li><span data-art="pacer"></span><strong>Pacer</strong><span>One line at a time</span></li>
+          <li><span data-art="speed"></span><strong>Speed</strong><span>One word at a time</span></li>
+          <li><span data-art="aloud"></span><strong>Read aloud</strong><span>It listens and marks slips</span></li>
         </ul>
-        <p class="keys"><kbd>Space</kbd> play or pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> back or forward &nbsp; <kbd>[</kbd> <kbd>]</kbd> chapters &nbsp; <kbd>1</kbd>–<kbd>4</kbd> modes</p>
+        <p class="keys"><span><kbd>Space</kbd> play or pause</span><span><kbd>←</kbd> <kbd>→</kbd> back or forward</span><span><kbd>[</kbd> <kbd>]</kbd> chapters</span><span><kbd>1</kbd>–<kbd>4</kbd> modes</span><span><kbd>?</kbd> guide</span></p>
       </div>
     </article>
   </div>
@@ -523,6 +579,21 @@
 </dialog>
 
 <div id="toasts" aria-live="polite"></div>
+
+<div id="tour" hidden>
+  <div class="catch"></div>
+  <div class="hole"></div>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div class="visual"></div>
+    <h3 id="tourTitle"></h3>
+    <p id="tourText"></p>
+    <div class="foot">
+      <div class="dots" role="img"></div>
+      <button type="button" class="ghost" id="tourBack">Skip</button>
+      <button type="button" class="primary" id="tourNext">Next</button>
+    </div>
+  </div>
+</div>
 <script>
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -1655,10 +1726,137 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "]") $("#nextBtn").click();
   else if (e.key === "[") $("#prevBtn").click();
   else if (/^[1-4]$/.test(e.key) && state.book && !e.ctrlKey && !e.altKey && !e.metaKey) setView(VIEWS[+e.key - 1]);
+  else if (e.key === "?") startTour();
 });
 window.addEventListener("beforeunload", saveAudioPos);
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+/* ---------------- Pictures and guide ---------------- */
+const SVG = (body) => `<svg class="art" viewBox="0 0 132 72" aria-hidden="true" focusable="false">${body}</svg>`;
+const ART = {
+  read: SVG(`<rect class="ln" x="14" y="14" width="104" height="5" rx="2.5"/><rect class="ln" x="14" y="27" width="30" height="5" rx="2.5"/>
+    <rect class="hi" x="48" y="24" width="30" height="11" rx="3"/><rect class="ln" x="82" y="27" width="36" height="5" rx="2.5"/>
+    <rect class="ln" x="14" y="40" width="98" height="5" rx="2.5"/><rect class="ln" x="14" y="53" width="62" height="5" rx="2.5"/>`),
+  pacer: SVG(`<rect class="ln" x="16" y="9" width="104" height="5" rx="2.5"/><rect class="ln" x="16" y="21" width="92" height="5" rx="2.5"/>
+    <rect class="ln" x="16" y="33" width="106" height="5" rx="2.5"/><rect class="ln" x="16" y="45" width="98" height="5" rx="2.5"/>
+    <rect class="ln" x="16" y="57" width="70" height="5" rx="2.5"/>
+    <rect class="dim" x="0" y="0" width="132" height="29"/><rect class="dim" x="0" y="42" width="132" height="30"/>
+    <rect class="mk" x="6" y="30" width="3" height="11" rx="1.5"/>`),
+  speed: SVG(`<rect class="mk" x="65" y="8" width="2" height="10" rx="1"/><rect class="mk" x="65" y="54" width="2" height="10" rx="1"/>
+    <text class="tx" x="59" y="43" text-anchor="end" font-size="20" font-weight="600">re</text>
+    <text class="mk" x="66" y="43" text-anchor="middle" font-size="20" font-weight="700">a</text>
+    <text class="tx" x="73" y="43" font-size="20" font-weight="600">ding</text>`),
+  aloud: SVG(`<rect class="st" x="15" y="16" width="12" height="21" rx="6" stroke-width="2.5"/>
+    <path class="st" d="M10 31a11 11 0 0 0 22 0M21 42v8M15 50h12" stroke-width="2.5"/>
+    <rect class="ln" x="44" y="24" width="22" height="5" rx="2.5"/><rect class="ln" x="72" y="24" width="18" height="5" rx="2.5"/>
+    <rect class="ln" x="96" y="24" width="24" height="5" rx="2.5"/>
+    <path class="ok" d="M44 36h22M72 36h18" stroke-width="3" stroke-linecap="round"/><path class="bad" d="M96 36h24" stroke-width="3" stroke-linecap="round"/>
+    <rect class="ln" x="44" y="48" width="60" height="5" rx="2.5"/>`),
+  add: SVG(`<path class="st" d="M22 14h22a4 4 0 0 1 4 4v24M22 14v38a4 4 0 0 0 4 4h12M22 52a4 4 0 0 1 4-4h12" stroke-width="2.5"/>
+    <circle class="hi" cx="49" cy="51" r="10"/><path d="M49 46v10M44 51h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <rect class="st" x="72" y="11" width="44" height="14" rx="7" stroke-width="1.4"/><text class="tx" x="94" y="21.5" text-anchor="middle" font-size="9.5">.txt</text>
+    <rect class="st" x="72" y="29" width="44" height="14" rx="7" stroke-width="1.4"/><text class="tx" x="94" y="39.5" text-anchor="middle" font-size="9.5">.epub</text>
+    <rect class="st" x="72" y="47" width="44" height="14" rx="7" stroke-width="1.4"/><text class="tx" x="94" y="57.5" text-anchor="middle" font-size="9.5">.pdf</text>`),
+  chapters: SVG(`<rect class="st" x="12" y="24" width="24" height="24" rx="6" stroke-width="1.6"/><path class="st" d="M26 30l-6 6 6 6" stroke-width="2.4"/>
+    <rect class="st" x="42" y="24" width="48" height="24" rx="6" stroke-width="1.6"/>
+    <text class="tx" x="66" y="40" text-anchor="middle" font-size="11" font-weight="600">Ch. 3</text>
+    <rect class="st" x="96" y="24" width="24" height="24" rx="6" stroke-width="1.6"/><path class="st" d="M106 30l6 6-6 6" stroke-width="2.4"/>`),
+  display: SVG(`<text class="tx" x="14" y="44" font-size="28" font-weight="600">Aa</text>
+    <rect class="ln" x="66" y="15" width="52" height="5" rx="2.5"/><rect class="ln" x="66" y="27" width="44" height="5" rx="2.5"/>
+    <rect class="ln" x="66" y="39" width="50" height="5" rx="2.5"/>
+    <circle cx="72" cy="56" r="5.5" fill="#1b1f26" stroke="#5a6472"/><circle cx="86" cy="56" r="5.5" fill="#f1e6d0"/>
+    <circle cx="100" cy="56" r="5.5" fill="#dde8f3"/><circle cx="114" cy="56" r="5.5" fill="#dcefe2"/>`),
+  narration: SVG(`<circle class="hi" cx="26" cy="32" r="13"/><path d="M22 25v14l11-7z" fill="#fff"/>
+    ${[8, 16, 24, 12, 20, 28, 14, 22, 10, 18, 8, 14].map((h, i) =>
+      `<rect class="${i < 5 ? "hi" : "ln"}" x="${50 + i * 6}" y="${32 - h / 2}" width="3" height="${h}" rx="1.5"/>`).join("")}
+    <rect class="ln" x="14" y="56" width="26" height="5" rx="2.5"/><rect class="hi" x="44" y="53" width="28" height="11" rx="3"/>
+    <rect class="ln" x="76" y="56" width="40" height="5" rx="2.5"/>`),
+  companion: SVG(`<rect class="ln" x="12" y="10" width="72" height="18" rx="9"/><rect class="hi" x="48" y="33" width="72" height="18" rx="9"/>
+    <rect class="mk" x="14" y="52" width="14" height="11" rx="2"/><path class="mks" d="M17 52v-3a4 4 0 0 1 8 0v3" stroke-width="2.2"/>`),
+  help: SVG(`<rect class="st" x="50" y="20" width="32" height="32" rx="8" stroke-width="2"/>
+    <text class="tx" x="66" y="43" text-anchor="middle" font-size="20" font-weight="700">?</text>`),
+};
+document.querySelectorAll("[data-art]").forEach(el => { el.outerHTML = ART[el.dataset.art]; });
+document.querySelector(".empty [data-act=add]")?.addEventListener("click", () => $("#uploadBtn").click());
+document.querySelector(".empty [data-act=tour]")?.addEventListener("click", () => startTour());
+
+const MODE_ART = `<div class="modeGrid">${[["read", "Read"], ["pacer", "Pacer"], ["speed", "Speed"], ["aloud", "Read aloud"]]
+  .map(([a, label], i) => `<figure>${ART[a]}<figcaption><kbd>${i + 1}</kbd>${label}</figcaption></figure>`).join("")}</div>`;
+// Each step points at the real control. A step whose control is hidden (no book open yet)
+// shows its card in the middle of the screen instead.
+const TOUR = [
+  { target: "#uploadBtn", art: "add", title: "Add a book", text: "Pick a .txt, .epub or .pdf. It never leaves this computer." },
+  { target: ".group.nav", art: "chapters", title: "Pick a chapter", text: "Use the arrows, or press [ and ]." },
+  { target: "#viewSeg", html: MODE_ART, title: "Choose how to read", text: "Four modes. Press 1–4 to switch any time." },
+  { target: "#viewBtn", art: "display", title: "Make the text comfortable", text: "Font, spacing and page colour. Dyslexia-friendly sets them in one click." },
+  { target: "#genBtn", art: "narration", title: "Listen along", text: "Generate the chapter's audio once, then press Space. The spoken word lights up." },
+  { target: "#drawerBtn", art: "companion", title: "Ask about the book", text: "It only knows the chapters you've read, so it can't spoil the rest." },
+  { target: "#helpBtn", art: "help", title: "You're set", text: "Press ? or this button to see this guide again." },
+];
+let tourStep = -1;
+function startTour() {
+  setViewPanel(false);
+  $("#tour").hidden = false;
+  showTourStep(0);
+  $("#tourNext").focus();
+}
+function endTour() {
+  $("#tour").hidden = true;
+  tourStep = -1;
+  store.set("toured", true);
+  $("#helpBtn").focus();
+}
+function showTourStep(i) {
+  tourStep = i;
+  const st = TOUR[i];
+  $("#tour .visual").innerHTML = st.html || ART[st.art];
+  $("#tourTitle").textContent = st.title;
+  $("#tourText").textContent = st.text;
+  $("#tour .dots").innerHTML = TOUR.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("");
+  $("#tour .dots").setAttribute("aria-label", `Step ${i + 1} of ${TOUR.length}`);
+  $("#tourBack").textContent = i === 0 ? "Skip" : "Back";
+  $("#tourNext").textContent = i === TOUR.length - 1 ? "Done" : "Next";
+  placeTour();
+}
+function placeTour() {
+  if (tourStep < 0) return;
+  const tour = $("#tour"), card = tour.querySelector(".card"), hole = tour.querySelector(".hole");
+  const el = document.querySelector(TOUR[tourStep].target);
+  const r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+  const W = innerWidth, H = innerHeight, cw = card.offsetWidth, ch = card.offsetHeight, gap = 14;
+  tour.classList.toggle("free", !r || !r.width);
+  if (!r || !r.width) {
+    card.style.left = Math.round((W - cw) / 2) + "px";
+    card.style.top = Math.round(Math.max(12, (H - ch) / 2)) + "px";
+    return;
+  }
+  const pad = 6;
+  Object.assign(hole.style, { left: r.left - pad + "px", top: r.top - pad + "px",
+    width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+  const below = r.bottom + pad + gap, above = r.top - pad - gap - ch;
+  const top = below + ch <= H - 12 ? below : above >= 12 ? above : Math.max(12, (H - ch) / 2);
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), W - cw - 12);
+  card.style.left = Math.round(left) + "px";
+  card.style.top = Math.round(top) + "px";
+}
+$("#tourNext").addEventListener("click", () => tourStep >= TOUR.length - 1 ? endTour() : showTourStep(tourStep + 1));
+$("#tourBack").addEventListener("click", () => tourStep <= 0 ? endTour() : showTourStep(tourStep - 1));
+$("#helpBtn").addEventListener("click", startTour);
+window.addEventListener("resize", placeTour);
+// While the guide is open it owns the keyboard: arrows move, Esc closes, nothing reaches the reader.
+document.addEventListener("keydown", (e) => {
+  if ($("#tour").hidden) return;
+  e.stopPropagation();
+  if (e.key === "Escape") { e.preventDefault(); endTour(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); $("#tourNext").click(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); if (tourStep > 0) showTourStep(tourStep - 1); }
+  else if (e.key === "Tab") {  // keep focus inside the card
+    const btns = [$("#tourBack"), $("#tourNext")];
+    const k = btns.indexOf(document.activeElement);
+    e.preventDefault(); btns[k === 0 ? 1 : 0].focus();
+  }
+}, true);
 
 state.mode = ["strict", "discussion", "tutor"].includes(store.get("mode", "strict")) ? store.get("mode", "strict") : "strict";
 document.querySelectorAll(".modes button").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
@@ -1678,6 +1876,7 @@ loadLibrary()
   .catch(err => toast("Could not load library: " + err.message))
   .then(() => { if (state.book && state.pendingView !== "read") setView(state.pendingView); })
   .then(resumeActiveJob)
+  .then(() => { if (!store.get("toured", false)) startTour(); })  // first visit: show the guide once
   .then(() => api("/api/health"))
   .then(h => {
     if (!h) return;

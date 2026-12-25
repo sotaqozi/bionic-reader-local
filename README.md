@@ -1,33 +1,76 @@
 # Bionic Reader
 
-A reading app for long books, papers and PDFs that runs entirely on your own computer: no
-accounts, no cloud, no API keys.
-
-In short:
-
-- **Four ways to read**: plain or bionic text, a pacer that walks down the page line by line,
-  one-word-at-a-time speed reading, and a read-aloud mode that listens to you and marks what you
-  skipped or misread.
-- **Narration** with word-by-word highlighting (Kokoro for the voice, Faster-Whisper to line the
-  words up).
-- **A spoiler-free companion** you can ask about the book. It only sees the chapters you've
-  already read (ChromaDB + a local model in Ollama).
-- **Display options** for dyslexic readers: wider fonts, extra spacing, tinted pages.
-- **PDFs** with formulas, tables and figures, plus a Study tutor mode for textbooks and papers.
-
-I develop and test it on Windows 11 with Python 3.12 and a 4 GB GPU. The commands below
-are PowerShell.
+A reading app for long books, papers and PDFs that runs on your own computer. No accounts, no
+cloud, no API keys.
 
 Made by **sotaqozi**. Coded to [my playlist on Spotify](https://open.spotify.com/playlist/53tBfjqFZedeOjlCjKK9I3).
 
+![The reader with its main controls numbered 1 to 6](docs/overview.png)
+
+| | What it is | What you do |
+|---|---|---|
+| **1** | **+ Add book** | Pick a `.txt`, `.epub` or `.pdf` |
+| **2** | **Chapters** | Move with ‹ › or the **[** **]** keys |
+| **3** | **Reading modes** | Read, Pacer, Speed, Read aloud (keys **1**–**4**) |
+| **4** | **Aa** | Font, spacing, page colour, Dyslexia-friendly |
+| **5** | **Generate narration** | Make the audio once, then **Space** plays it |
+| **6** | **Companion** | Ask about the book, without spoilers |
+
+The first time you open the app, a short guide walks through these six controls. Press **?** to
+see it again.
+
 ## Quick start
 
-1. Install Python 3.12 and [Ollama](https://ollama.com), then follow **Install** below
-   (a venv, `pip install -r requirements.txt`, and `ollama pull` for the companion models).
-2. Run `uvicorn app:app` and open http://127.0.0.1:8000.
-3. Click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
-4. Pick a mode in the bar above the text (or press **1**–**4**), click **Generate narration** to
-   hear the chapter, and open **Companion ⇥** to ask about what you've read.
+**1. Install** (once). Needs Python 3.12 and [Ollama](https://ollama.com). The full commands are
+under [Install](#install).
+
+```powershell
+pip install -r requirements.txt
+```
+
+**2. Start** the app, then open http://127.0.0.1:8000.
+
+```powershell
+uvicorn app:app
+```
+
+**3. Add a book.** Click **+ Add a book**, or **Show me around** for the guide.
+
+<img src="docs/welcome.png" alt="Welcome screen with Add a book and Show me around buttons, and a picture of each reading mode" width="720">
+
+**4. Read.** Pick a mode, press **Space**, and open the companion when you have a question.
+
+## Four ways to read
+
+<table>
+<tr>
+<td width="50%"><img src="docs/mode-read.png" alt="Read mode: the spoken word is highlighted in blue"><br><b>Read</b>: the narrator reads and the spoken word lights up.</td>
+<td width="50%"><img src="docs/mode-pacer.png" alt="Pacer mode: one line is bright, the rest of the page is dimmed"><br><b>Pacer</b>: one line at a time, at a pace you set (80–500 wpm).</td>
+</tr>
+<tr>
+<td><img src="docs/mode-speed.png" alt="Speed mode: one word in the middle of the screen with an orange focus letter"><br><b>Speed</b>: one word at a time (150–700 wpm). Look at the orange letter.</td>
+<td><img src="docs/mode-aloud.png" alt="Read-aloud summary: 90% read correctly, 234 words a minute, two misread words"><br><b>Read aloud</b>: you read to the mic, the app marks skipped and misread words.</td>
+</tr>
+</table>
+
+## Make the text comfortable
+
+<img src="docs/display.png" alt="The Aa panel with the Dyslexia-friendly preset: wide font, extra spacing, blue-tinted page" width="720">
+
+Open **Aa**. **Dyslexia-friendly** sets a wide font, extra spacing and a tinted page in one click.
+
+## Ask about the book
+
+<img src="docs/screenshot.png" alt="The companion panel next to the text, with recap buttons and a question box" width="720">
+
+Open **Companion ⇥**. It only reads the chapters up to the one you're on, so it can't spoil the
+rest. **Recap so far**, **Who's who** and **Key terms** answer with one click.
+
+## The guide
+
+<img src="docs/guide.png" alt="The in-app guide pointing at the reading modes, with a picture of each mode" width="720">
+
+Seven short steps, each pointing at the real button. **→** next, **←** back, **Esc** to close.
 
 ## How it works
 
@@ -51,6 +94,9 @@ flowchart LR
     AUD --> CACHE[("cache/<br/>wav + word timings")]
 ```
 
+<details>
+<summary><b>What happens when you add a book, press play or ask a question</b></summary>
+
 What happens on each action:
 
 - **Adding a book**: `ingestion.py` splits it into chapters and saves them to `books/`. PDFs go
@@ -73,7 +119,7 @@ What happens on each action:
 Nothing leaves your machine except the one-time model downloads (Hugging Face for Kokoro and
 Whisper, Ollama for the chat models, docling's PDF models).
 
-![Pacer mode on Anna Karenina: the current line in focus, the spoken word highlighted, companion open](docs/screenshot.png)
+</details>
 
 ## Install
 
@@ -134,7 +180,12 @@ uvicorn app:app
 
 Open http://127.0.0.1:8000, click **+ Add book** and pick a `.txt`, `.epub` or `.pdf`.
 
-## Reading modes
+## More detail
+
+Everything below is reference. Open a section when you need it.
+
+<details>
+<summary><b>Reading modes</b></summary>
 
 Switch with the bar at the top of the page, or keys **1**–**4**.
 
@@ -150,7 +201,10 @@ Switch with the bar at the top of the page, or keys **1**–**4**.
 paper, and blue or green tints that work as coloured overlays). **Dyslexia-friendly** sets a wide
 font, extra spacing and a tinted page in one click.
 
-## Narration, shortcuts and the companion
+</details>
+
+<details>
+<summary><b>Narration, shortcuts and the companion</b></summary>
 
 - **Generate narration** synthesizes the current chapter, then aligns every word. Chapters marked ♪
   already have audio cached in `cache/<book_id>/`. Pick a voice from the **Voice** list: British
@@ -164,7 +218,7 @@ font, extra spacing and a tinted page in one click.
   page; tick it again to jump back to the spoken word.
 - Shortcuts: **Space** play/pause (in Pacer and Speed without narration: start/pause the mode;
   in Read aloud: start/stop), **← / →** ±5 s (Pacer: a line, Speed: 10 words), **[ / ]**
-  previous/next chapter, **1–4** reading modes.
+  previous/next chapter, **1–4** reading modes, **?** the guide.
 - **Companion ⇥** opens the chat. **Accurate** (`qwen3:4b-instruct`, the default) and **Fast**
   (`qwen3.5:2b`) take about the same time on a free 4 GB RTX 3050 Ti: a question 10–17 s, Recap
   and Who's who 17–29 s. Fast uses less VRAM (1.9 vs 2.4 GB) but makes more slips, such as saying
@@ -188,7 +242,10 @@ font, extra spacing and a tinted page in one click.
 - Formulas (`$…$`, `$$…$$`) render with KaTeX in both the reader and the chat. KaTeX is
   vendored in `static/vendor/katex`, so it works offline.
 
-## PDFs
+</details>
+
+<details>
+<summary><b>PDFs</b></summary>
 
 - docling converts the PDF to Markdown, keeping headings, lists, tables and formulas (as LaTeX).
   Figures are saved to `cache/<book_id>/images/` and shown inline.
@@ -205,7 +262,10 @@ font, extra spacing and a tinted page in one click.
     already contain their text. A PDF with almost no text layer (a scan) is retried with OCR
     automatically.
 
-## Files
+</details>
+
+<details>
+<summary><b>Files</b></summary>
 
 | File | Role |
 |---|---|
@@ -219,7 +279,10 @@ font, extra spacing and a tinted page in one click.
 
 Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), `chroma_db/`.
 
-## Notes
+</details>
+
+<details>
+<summary><b>Notes</b></summary>
 
 - **Read aloud uses no VRAM**: it runs its own Whisper `base.en` on the CPU (int8, about 0.5 s per
   pass), so the companion keeps the GPU. The browser sends 16 kHz audio once a second; words are
@@ -265,6 +328,8 @@ Data lives next to the code: `books/` (parsed books), `cache/` (wav + timings), 
   (Study tutor; defaults `qwen3.5:2b` and `qwen3:4b`, both show their reasoning),
   `$env:BIONIC_ACCURATE_TIMEOUT` (default 240 s), `$env:OLLAMA_URL`,
   `$env:OLLAMA_TIMEOUT` (seconds per chat request, default 90).
+
+</details>
 
 ## Credits
 
