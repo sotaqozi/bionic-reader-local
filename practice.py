@@ -72,7 +72,12 @@ def _sim(a: str, b: str) -> float:
 
 # Alignment scores: a semi-global alignment of heard words (W) against the
 # expected words (E). Trailing expected words are free (not read yet).
-_OK, _MISS_NEAR, _SUB, _SKIP, _EXTRA = 2.0, 0.3, -1.0, -1.0, -0.6
+# A near miss scores below an extra word on purpose: otherwise words Whisper
+# repeats from earlier text get pushed onto the next book words as misreads.
+# A real misread between two correct words still wins (-0.7 beats an extra
+# plus a skip, -1.6).
+_OK, _MISS_NEAR, _SUB, _SKIP, _EXTRA = 2.0, -0.7, -1.0, -1.0, -0.6
+MISS_RUN = 4            # this many misreads in a row aren't committed: likely misheard or misaligned
 
 
 def align(expected: list[str], heard: list[str],
@@ -171,6 +176,9 @@ class Session:
         self.data_lock = threading.Lock()
         self.touched = time.time()
         self.busy_s = 0.0
+        self._trigrams: dict[tuple[str, str, str], list[int]] | None = None
+        self.jumped = 0                        # times the reader was found elsewhere in the text
+        self.lost_rounds = 0                   # passes in a row where nothing lined up
 
     # ------------------------------------------------------------------ #
     def add_audio(self, pcm: np.ndarray) -> None:
@@ -213,15 +221,40 @@ class Session:
                     self._trim(int((dur - 1.0) * SR))
                 return
 
-            window_end = min(len(self.words), self.pos + LOOKAHEAD)
-            exp = self.norm[self.pos:window_end]
-            steps = align(exp, [_norm(w.word) for w in heard], self.lenient[self.pos:window_end])
+            heard_norm = [_norm(w.word) for w in heard]
+            steps = self._align(heard_norm)
+            # Nothing lines up here: the reader may have started (or jumped) somewhere
+            # else, e.g. reading the passage again from the top. Look for them.
+            # Before the first word: look at once. Mid-session only after three passes in a
+            # row, because Whisper sometimes repeats a phrase from earlier for one pass.
+            n_ok = sum(1 for *_, k in steps if k == "ok")
+            lost = len(heard_norm) >= 5 and n_ok < max(2, 0.3 * len(heard_norm))
+            self.lost_rounds = self.lost_rounds + 1 if lost else 0
+            if lost and (not self.status or self.lost_rounds >= 3):
+                j = self._locate(heard_norm)
+                if j is not None and abs(j - self.pos) > 3:
+                    self.lost_rounds = 0
+                    if not self.status:
+                        self.start = j
+                    self.pos = self.tentative = j
+                    self.jumped += 1
+                    steps = self._align(heard_norm)
 
             cutoff = dur if final else dur - STABLE_S
+            # Stop before a run of misreads: committed marks can't be taken back.
+            run, stop_at = 0, len(steps)
+            for k, (ei, hj, kind) in enumerate(steps):
+                if kind == "miss" and not self._neutral(self.pos + ei):
+                    run += 1
+                    if run >= MISS_RUN:
+                        stop_at = k - run + 1
+                        break
+                elif kind == "ok":
+                    run = 0
             last_commit_e = None
             last_commit_t = None
             pending_skips: list[int] = []
-            for ei, hj, kind in steps:
+            for ei, hj, kind in steps[:stop_at]:
                 if hj is not None and heard[hj].end > cutoff:
                     break
                 if kind == "skip":
@@ -258,6 +291,27 @@ class Session:
         finally:
             self.lock.release()
 
+    def _align(self, heard_norm: list[str]):
+        window_end = min(len(self.words), self.pos + LOOKAHEAD)
+        return align(self.norm[self.pos:window_end], heard_norm, self.lenient[self.pos:window_end])
+
+    def _locate(self, heard_norm: list[str]) -> int | None:
+        """Where in the text the heard words are, if at least two word triples agree."""
+        if self._trigrams is None:
+            idx: dict[tuple[str, str, str], list[int]] = {}
+            n = self.norm
+            for i in range(len(n) - 2):
+                idx.setdefault((n[i], n[i + 1], n[i + 2]), []).append(i)
+            self._trigrams = idx
+        votes: dict[int, int] = {}
+        for k in range(len(heard_norm) - 2):
+            for p in self._trigrams.get(tuple(heard_norm[k:k + 3]), ()):
+                votes[p - k] = votes.get(p - k, 0) + 1
+        if not votes:
+            return None
+        best, n = max(votes.items(), key=lambda kv: (kv[1], -abs(kv[0] - self.pos)))
+        return max(0, best) if n >= 2 else None
+
     def _mark(self, idx: int, kind: str, heard: str = "") -> None:
         self.status[idx] = kind
         if kind == "miss":
@@ -285,6 +339,10 @@ class Session:
             "accuracy": round(100 * counts["ok"] / max(1, sum(counts.values()))),
             "wpm": round(read / spoken * 60) if spoken > 5 else None,
             "seconds": round(self.received_s, 1),
+            # Time from the first to the last word heard: words read / this = wpm.
+            "spoken_s": round(spoken, 1),
+            "start": self.start,
+            "jumped": self.jumped,
             "done": self.pos >= len(self.words),
             "lag_s": round(len(self.buffer) / SR, 1),
         }
@@ -294,7 +352,6 @@ class Session:
         v["misses"] = [{"i": i, "expected": self.words[i], "heard": self.heard.get(i, "")}
                        for i, k in sorted(self.status.items()) if k == "miss"]
         v["skips"] = [i for i, k in sorted(self.status.items()) if k == "skip"]
-        v["start"] = self.start
         return v
 
 

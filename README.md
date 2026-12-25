@@ -192,9 +192,9 @@ Switch with the bar at the top of the page, or keys **1**–**4**.
 | Mode | What it does |
 |---|---|
 | **Read** | Scroll and read. With narration, the spoken word is highlighted and the page follows it. |
-| **Pacer** | A guide moves down the page line by line at your pace (80–500 wpm) and dims everything else. With narration playing, it follows the voice instead. |
-| **Speed** | One word at a time in the centre of the screen (150–700 wpm), with a marked focus letter, longer pauses at punctuation and paragraph ends, and the surrounding words below. Also follows narration. |
-| **Read aloud** | Read to the app through your microphone. It follows your voice, marks each word read correctly, misread (with what it heard) or skipped, and ends with a summary: accuracy, words a minute and the words to look at again. Click one to hear the narrator say it. |
+| **Pacer** | A guide moves down the page line by line at your pace (80–500 wpm) and dims everything else. **Start** or **Space** always uses that pace; if you play the narration from the player instead, the guide follows the voice. |
+| **Speed** | One word at a time in the centre of the screen (150–700 wpm), with a marked focus letter, longer pauses at punctuation and paragraph ends, and the surrounding words below. The pauses are balanced so the real pace matches the number you set. |
+| **Read aloud** | Read to the app through your microphone. While it records, the bar shows **Recording**, the time and how many words it has heard. Start anywhere: if you don't begin at the highlighted word, it finds where you are. It marks each word read correctly, misread (with what it heard) or skipped, and ends with a summary: words you actually read, accuracy, words a minute and reading time (first to last word, so the numbers agree). **Read it again** repeats the same passage; **Keep going** carries on from where you stopped. Click a misread word to hear the narrator say it. |
 
 **Aa** (display) holds the text options: bionic bolding on or off, fixation, size, four fonts
 (Sans, Serif, Wide, Round), letter, word and line spacing, and six page colours (two dark, sepia,

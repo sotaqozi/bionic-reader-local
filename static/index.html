@@ -283,6 +283,11 @@
   .figures div { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   .figures b { display: block; color: var(--strong); font-size: 22px; font-weight: 650; }
   .figures span { font-size: 12px; color: var(--muted); }
+  .breakdown { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -6px 0 16px; font-size: 13px; }
+  .breakdown span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .breakdown .ok::before { background: var(--ok); } .breakdown .miss::before { background: var(--bad); }
+  .breakdown .skip::before { background: transparent; border: 1.5px dotted var(--muted); }
+  .recLabel { color: var(--bad); font-weight: 650; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; }
   .chip i { font-style: normal; color: var(--muted); }
@@ -562,9 +567,10 @@
     <div class="figures">
       <div><b id="pdAcc" class="num">–</b><span>read correctly</span></div>
       <div><b id="pdWpm" class="num">–</b><span>words a minute</span></div>
-      <div><b id="pdWords" class="num">–</b><span>words read</span></div>
-      <div><b id="pdTime" class="num">–</b><span>time</span></div>
+      <div><b id="pdWords" class="num">–</b><span id="pdWordsOf">words read</span></div>
+      <div><b id="pdTime" class="num">–</b><span>reading time</span></div>
     </div>
+    <p class="breakdown" id="pdBreak"></p>
     <div id="pdMissWrap">
       <h4>Words to look at again</h4>
       <div class="chips" id="pdMisses"></div>
@@ -574,7 +580,8 @@
   </div>
   <div class="foot">
     <button type="button" class="ghost" id="pdClear">Clear marks</button>
-    <button type="button" class="primary" id="pdClose">Done</button>
+    <button type="button" id="pdAgain">Read it again</button>
+    <button type="button" class="primary" id="pdClose">Keep going</button>
   </div>
 </dialog>
 
@@ -1039,9 +1046,9 @@ function renderTools() {
   if (state.view === "read") { t.innerHTML = ""; return; }
   if (state.view === "pacer" || state.view === "speed") {
     const running = !!state.clock;
-    const follows = narr ? `<span class="note">Following the narration</span>` : "";
+    const follows = narr ? `<span class="note">Following the narration. Start uses your own pace.</span>` : "";
     t.innerHTML = `
-      <button type="button" class="playBtn ${running ? "" : "primary"}" id="clockBtn" ${narr ? "disabled" : ""}>${running ? "Pause" : "Start"}</button>
+      <button type="button" class="playBtn ${running ? "" : "primary"}" id="clockBtn">${running ? "Pause" : "Start"}</button>
       <label title="Words per minute">Pace <input id="wpm" type="range" min="${state.view === "speed" ? 150 : 80}" max="${state.view === "speed" ? 700 : 500}" step="10">
         <span class="num stat" id="wpmVal"></span></label>${follows}`;
     const wpm = $("#wpm");
@@ -1055,9 +1062,9 @@ function renderTools() {
   const p = state.practice;
   const last = store.get(`practice.${state.book?.book_id}.${state.chapter}`, null);
   t.innerHTML = p
-    ? `<button type="button" class="danger playBtn recording" id="recBtn"><span class="recDot"></span>Stop</button>
+    ? `<button type="button" class="danger playBtn recording" id="recBtn" ${p.stopping ? "disabled" : ""}><span class="recDot"></span>${p.stopping ? "Finishing…" : "Stop"}</button>
        <div class="meter" title="Microphone level"><div id="micLevel"></div></div>
-       <span class="stat" id="liveStat">Listening…</span>`
+       <span class="stat" id="liveStat"><b class="recLabel">Recording</b> · start reading at the highlighted word</span>`
     : `<button type="button" class="primary playBtn" id="recBtn"><span class="recDot"></span>Start reading aloud</button>
        <span class="note">${last ? `Last time here: <b>${last.accuracy}%</b>${last.wpm ? ` at <b>${last.wpm}</b> wpm` : ""}` : "Click a word to choose where you'll start"}</span>`;
   $("#recBtn").addEventListener("click", (e) => { e.currentTarget.blur(); state.practice ? stopPractice() : startPractice(); });
@@ -1166,17 +1173,31 @@ function updateRsvpFoot() {
   const mins = (n - i) / wpmValue();
   $("#rsvpLeft").textContent = mins < 1 ? "under a minute left" : `${Math.round(mins)} min left`;
 }
-function speedStep() {
-  if (!state.clock) return;
-  const i = state.cursor;
-  showRsvp(i);
+function wordPause(i) {  // relative time on word i: long words, punctuation and paragraph ends get more
   const w = wordText(i), tail = trailingPunct(i);
   let f = 1;
   if (w.length > 8) f += 0.3;
   if (/[.!?…]/.test(tail)) f += 1.2; else if (/[,;:—]/.test(tail)) f += 0.6;
-  // A longer pause where a paragraph ends.
   const nx = state.spans[i + 1];
   if (nx && nx.closest("p, li, h2, h3, h4, td") !== state.spans[i].closest("p, li, h2, h3, h4, td")) f += 1;
+  return f;
+}
+// The average pause over the section, so the extra time at commas and full stops comes out
+// of the other words and the pace really is the number on the slider.
+function meanPause() {
+  if (state.pauseFor !== state.spans) {
+    let sum = 0;
+    for (let i = 0; i < state.spans.length; i++) sum += wordPause(i);
+    state.meanPause = state.spans.length ? sum / state.spans.length : 1;
+    state.pauseFor = state.spans;
+  }
+  return state.meanPause;
+}
+function speedStep() {
+  if (!state.clock) return;
+  const i = state.cursor;
+  showRsvp(i);
+  const f = wordPause(i) / meanPause();
   state.clock.timer = setTimeout(() => {
     if (!state.clock) return;
     if (i + 1 >= state.spans.length) { stopClock(); toast("End of the section. Press ] for the next one."); return; }
@@ -1184,7 +1205,7 @@ function speedStep() {
     speedStep();
   }, 60000 / wpmValue() * f);
 }
-$("#rsvp").addEventListener("click", () => { if (!(state.timings && !audio.paused)) toggleClock(); });
+$("#rsvp").addEventListener("click", () => toggleClock());
 
 /* ---- Read aloud ---- */
 function markStart() {
@@ -1297,20 +1318,32 @@ function showPracticeProgress(v) {
   const next = state.spans[v.tentative];
   if (next) { next.classList.add("p-next"); scrollToSpan(next); }
   p.pos = v.pos;
+  if (v.jumped > (p.jumped || 0)) { p.jumped = v.jumped; toast(`Found where you're reading, near “${wordText(v.tentative)}”. Following from there.`); }
   const secs = Math.round((Date.now() - p.t0) / 1000);
+  const read = v.counts.ok + v.counts.miss;
   const s = $("#liveStat");
-  if (s) s.innerHTML = `<b>${v.accuracy}%</b> correct · ${v.wpm ? `<b>${v.wpm}</b> wpm · ` : ""}${fmtTime(secs)}`;
+  if (!s) return;
+  if (read) s.innerHTML = `<b class="recLabel">Recording</b> ${fmtTime(secs)} · <b>${read}</b> word${read > 1 ? "s" : ""} read · <b>${v.accuracy}%</b> correct${v.wpm ? ` · ${v.wpm} wpm` : ""}`;
+  else s.innerHTML = secs >= 8 && v.tentative === v.pos
+    ? `<b class="recLabel">Recording</b> ${fmtTime(secs)} · can't hear any words yet. Is the green level bar moving?`
+    : `<b class="recLabel">Recording</b> ${fmtTime(secs)} · start reading at the highlighted word`;
 }
 
 async function stopPractice(silent) {
   const p = state.practice;
-  if (!p) return;
-  state.practice = null;
+  if (!p || p.stopping) return;
   clearInterval(p.timer); clearInterval(p.meter);
   const rest = takeAudio(p);
   p.stream.getTracks().forEach(t => t.stop());
   p.ctx.close().catch(() => {});
-  renderTools();
+  // The microphone is off now; show "Finishing…" while the last words are checked.
+  p.stopping = true;
+  p.t1 = Date.now();
+  if (!silent) renderTools();
+  try { await finishPractice(p, rest, silent); }
+  finally { if (state.practice === p) state.practice = null; renderTools(); }
+}
+async function finishPractice(p, rest, silent) {
   state.spans.forEach(el => el.classList.remove("p-next", "p-live"));
   try {
     if (rest && rest.length && !silent) {
@@ -1325,8 +1358,8 @@ async function stopPractice(silent) {
     for (const i of sum.skips) state.marks[i] = ["skip", ""];
     for (const m of sum.misses) state.marks[m.i] = ["miss", m.heard];
     applyMarks();
-    if (sum.pos > p.start) setCursor(Math.min(sum.pos, state.spans.length - 1));
-    showSummary(sum, Math.round((Date.now() - p.t0) / 1000));
+    if (sum.pos > sum.start) setCursor(Math.min(sum.pos, state.spans.length - 1));
+    showSummary(sum, Math.round((p.t1 - p.t0) / 1000));
   } catch (e) {
     if (!silent) toast("Could not finish the session: " + e.message, 6000);
   }
@@ -1336,14 +1369,19 @@ function fmtTime(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 
 function showSummary(sum, secs) {
   const read = sum.counts.ok + sum.counts.miss;
-  if (!read) { toast("Nothing was heard. Check the microphone level bar while you read.", 6000); return; }
+  if (!read) { toast("Recording stopped. No words were heard: check that the green level bar moves while you read.", 7000); return; }
   store.set(`practice.${state.book.book_id}.${state.chapter}`, { accuracy: sum.accuracy, wpm: sum.wpm });
+  state.lastPracticeStart = sum.start;
   renderTools();
-  $("#pdSub").textContent = `${currentChapterInfo()?.label || ""}, from “${wordText(sum.start)}”`;
+  const passed = read + sum.counts.skip;
+  const reading = Math.max(1, Math.round(sum.spoken_s || secs));
+  $("#pdSub").textContent = `${currentChapterInfo()?.label || ""}, from “${wordText(sum.start)}” to “${wordText(Math.max(sum.start, sum.pos - 1))}” · recorded ${fmtTime(secs)}`;
   $("#pdAcc").textContent = sum.accuracy + "%";
   $("#pdWpm").textContent = sum.wpm ?? "–";
   $("#pdWords").textContent = read;
-  $("#pdTime").textContent = fmtTime(secs);
+  $("#pdWordsOf").textContent = `words read, of ${passed}`;
+  $("#pdTime").textContent = fmtTime(reading);
+  $("#pdBreak").innerHTML = `<span class="ok">${sum.counts.ok} correct</span><span class="miss">${sum.counts.miss} misread</span><span class="skip">${sum.counts.skip} skipped</span>`;
   const box = $("#pdMisses");
   box.innerHTML = "";
   sum.misses.slice(0, 30).forEach(m => {
@@ -1374,6 +1412,13 @@ function hearWord(i) {
   setTimeout(() => { audio.removeEventListener("timeupdate", watch); if (audio.currentTime >= stopAt - 0.2) audio.pause(); }, (t[1] - t[0]) * 1000 / audio.playbackRate + 600);
 }
 $("#pdClose").addEventListener("click", () => $("#practiceDlg").close());
+// Same passage again: back to where the last try started, marks cleared, microphone on.
+$("#pdAgain").addEventListener("click", () => {
+  $("#practiceDlg").close();
+  clearMarks();
+  setCursor(state.lastPracticeStart ?? state.cursor);
+  startPractice();
+});
 $("#pdClear").addEventListener("click", () => { clearMarks(); $("#practiceDlg").close(); markStart(); });
 
 /* ---------------- Companion ---------------- */
@@ -1694,8 +1739,8 @@ $("#follow").checked = store.get("follow", true);
 /* ---- Keyboard ---- */
 function togglePlay() {
   if (state.view === "practice") { state.practice ? stopPractice() : startPractice(); return; }
-  const clockMode = state.view === "pacer" || state.view === "speed";
-  if (clockMode && (state.clock || !audio.src)) { toggleClock(); return; }
+  // Pacer and Speed run at the chosen pace; narration only plays from the player.
+  if (state.view === "pacer" || state.view === "speed") { toggleClock(); return; }
   if (audio.src) audio.paused ? audio.play() : audio.pause();
 }
 function step(dir) {
