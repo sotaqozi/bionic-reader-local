@@ -61,7 +61,7 @@ Open **Aa**. **Dyslexia-friendly** sets a wide font, extra spacing and a tinted 
 
 ## Ask about the book
 
-<img src="docs/screenshot.png" alt="The companion panel next to the text, with recap buttons and a question box" width="720">
+<img src="docs/companion.png" alt="The companion answering who Levin is, using only chapters 1 to 5, with the source chapter shown under the answer" width="720">
 
 Open **Companion ⇥**. It only reads the chapters up to the one you're on, so it can't spoil the
 rest. **Recap so far**, **Who's who** and **Key terms** answer with one click.
