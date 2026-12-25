@@ -49,7 +49,7 @@ uvicorn app:app
 </tr>
 <tr>
 <td><img src="docs/mode-speed.png" alt="Speed mode: one word in the middle of the screen with an orange focus letter"><br><b>Speed</b>: one word at a time (150–700 wpm). Look at the orange letter.</td>
-<td><img src="docs/mode-aloud.png" alt="Read-aloud summary: 90% read correctly, 234 words a minute, two misread words"><br><b>Read aloud</b>: you read to the mic, the app marks skipped and misread words.</td>
+<td><img src="docs/mode-aloud.png" alt="Read-aloud summary: 103 words read of 112, 90% correct, 232 words a minute, with a correct, misread and skipped breakdown and Read it again and Keep going buttons"><br><b>Read aloud</b>: you read to the mic, the app marks skipped and misread words.</td>
 </tr>
 </table>
 

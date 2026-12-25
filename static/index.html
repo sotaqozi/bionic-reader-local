@@ -1300,7 +1300,8 @@ async function sendPractice() {
   try {
     const v = await api(`/api/practice/${p.id}/audio?since=${p.pos}`, { method: "POST",
       headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer });
-    if (state.practice !== p) return;
+    // After Stop the summary repaints everything; a late reply must not add live marks back.
+    if (state.practice !== p || p.stopping) return;
     showPracticeProgress(v);
     if (v.done) stopPractice();
   } catch (e) {
@@ -1344,19 +1345,18 @@ async function stopPractice(silent) {
   finally { if (state.practice === p) state.practice = null; renderTools(); }
 }
 async function finishPractice(p, rest, silent) {
-  state.spans.forEach(el => el.classList.remove("p-next", "p-live"));
   try {
-    if (rest && rest.length && !silent) {
-      while (p.sending) await new Promise(r => setTimeout(r, 50));
+    // Let a chunk that is already on its way finish before the last one is sent.
+    while (p.sending) await new Promise(r => setTimeout(r, 50));
+    state.spans.forEach(el => el.classList.remove("p-next", "p-live"));
+    if (rest && rest.length && !silent)
       await api(`/api/practice/${p.id}/audio?since=${p.pos}`, { method: "POST",
-        headers: { "Content-Type": "application/octet-stream" }, body: rest.buffer }).then(v => {
-          if (state.book?.book_id === p.bookId && state.chapter === p.ch) for (const [i, k, h] of v.status) state.marks[i] = [k, h];
-        });
-    }
+        headers: { "Content-Type": "application/octet-stream" }, body: rest.buffer });
     const sum = await api(`/api/practice/${p.id}/stop`, { method: "POST" });
     if (silent || state.book?.book_id !== p.bookId || state.chapter !== p.ch) return;
-    for (const i of sum.skips) state.marks[i] = ["skip", ""];
-    for (const m of sum.misses) state.marks[m.i] = ["miss", m.heard];
+    // The summary carries the final mark of every word, including the last few
+    // that were only settled when the recording stopped.
+    for (const [i, k, h] of sum.status) state.marks[i] = [k, h];
     applyMarks();
     if (sum.pos > sum.start) setCursor(Math.min(sum.pos, state.spans.length - 1));
     showSummary(sum, Math.round((p.t1 - p.t0) / 1000));
